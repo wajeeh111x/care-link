@@ -1,0 +1,23 @@
+<section class="status-panel" aria-labelledby="connection-title">
+  <div><p class="eyebrow">Development preview</p><h2 id="connection-title">Platform connection</h2>
+  <p role="status" aria-live="polite" data-health>Checking connection…</p></div>
+  <button type="button" data-retry>Check again</button>
+  <noscript>Enable JavaScript to check the platform connection.</noscript>
+</section>
+<script>
+  import { checkHealth } from '../lib/api';
+  const label = document.querySelector<HTMLElement>('[data-health]');
+  const button = document.querySelector<HTMLButtonElement>('[data-retry]');
+  async function refresh() {
+    if (!label || !button) return;
+    button.disabled = true;
+    label.textContent = 'Checking connection…';
+    label.dataset.state = 'loading';
+    const connected = await checkHealth();
+    label.textContent = connected ? 'Connected — platform is responding.' : 'Disconnected — please try again shortly.';
+    label.dataset.state = connected ? 'connected' : 'disconnected';
+    button.disabled = false;
+  }
+  button?.addEventListener('click', refresh);
+  void refresh();
+</script>

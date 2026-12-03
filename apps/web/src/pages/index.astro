@@ -1,0 +1,14 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import FeatureCard from '../components/FeatureCard.astro';
+import HealthStatus from '../components/HealthStatus.astro';
+---
+<BaseLayout title="CareLink — Care, connected.">
+<header class="shell flex items-center justify-between gap-4"><a class="brand" href="/" aria-label="CareLink home"><span aria-hidden="true">+</span> CareLink</a><nav aria-label="Main navigation"><a href="#vision">Our vision</a><a href="#platform">Platform status</a></nav></header>
+<main id="main" class="shell">
+<section class="hero"><div><p class="eyebrow">A more connected care journey</p><h1>Less distance.<br/>More <em>care.</em></h1><p class="intro">A place for patients and doctors to come together. We’re building a simpler way to find care, keep your history close, and make every conversation count.</p><a class="button" href="#vision">Explore our vision</a><p class="note">In development · Not available for clinical use</p></div>
+<div class="care-art" aria-label="Illustration of a connected care journey" role="img"><div class="orbit"></div><div class="care-center">Care<br/><strong>starts with you.</strong></div><span class="art-label top">Your care team</span><span class="art-label bottom">Your story, together</span><span class="cross" aria-hidden="true">+</span></div></section>
+<section id="vision" class="vision"><p class="eyebrow">Built around people</p><h2>One journey. A clearer picture.</h2><p class="section-copy">Thoughtfully connecting the moments that matter, from the first conversation to the next step.</p><div class="features"><FeatureCard title="Find the right care" description="Discover doctors by specialty, location and the things that matter to you."/><FeatureCard title="Keep your story close" description="A connected view of your visits and records, designed to support continuity of care."/><FeatureCard title="Support your care team" description="Give doctors a clearer view of your history, with clinical decisions always in their hands."/></div></section>
+<section id="platform"><HealthStatus /></section>
+</main><footer class="shell"><span class="brand">CareLink</span><p>Designed for connection. Built with care.</p><small>Development preview · Synthetic data only</small></footer>
+</BaseLayout>

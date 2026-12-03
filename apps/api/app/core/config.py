@@ -1,0 +1,83 @@
+"""Validated configuration loaded from the repository .env and process environment."""
+
+from pathlib import Path
+from typing import Literal
+from urllib.parse import urlsplit
+
+from pydantic import Field, SecretStr, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+ROOT_DIR = Path(__file__).resolve().parents[4]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=ROOT_DIR / ".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    # PostgreSQL configuration
+    database_url: SecretStr = SecretStr("")
+    test_database_url: SecretStr = SecretStr("")
+
+    # Qdrant Cloud configuration
+    qdrant_url: str = ""
+    qdrant_api_key: SecretStr = SecretStr("")
+    qdrant_collection: str = "patient_records"
+    qdrant_timeout: int = Field(default=15, ge=1, le=60)
+
+    # Application configuration
+    app_env: Literal["development", "test", "production"] = "development"
+    data_mode: Literal["synthetic"] = "synthetic"
+
+    cors_origins: list[str] = [
+        "http://localhost:4321",
+        "http://127.0.0.1:4321",
+    ]
+
+    # Qdrant URL validation
+    @field_validator("qdrant_url")
+    @classmethod
+    def validate_qdrant_url(cls, url: str) -> str:
+        if not url:
+            return url
+
+        parsed = urlsplit(url)
+
+        if (
+            parsed.scheme != "https"
+            or not parsed.hostname
+            or parsed.username is not None
+            or parsed.password is not None
+            or parsed.query
+            or parsed.fragment
+            or parsed.path not in ("", "/")
+        ):
+            raise ValueError("Qdrant requires a valid HTTPS cluster URL")
+
+        _ = parsed.port
+        return url.rstrip("/")
+
+    # CORS validation
+    @field_validator("cors_origins")
+    @classmethod
+    def validate_origins(cls, origins: list[str]) -> list[str]:
+        for origin in origins:
+            parsed = urlsplit(origin)
+
+            if (
+                parsed.scheme not in {"http", "https"}
+                or not parsed.hostname
+                or "*" in origin
+                or parsed.username is not None
+                or parsed.password is not None
+                or parsed.path
+                or parsed.query
+                or parsed.fragment
+            ):
+                raise ValueError("CORS origins must be explicit HTTP(S) origins without paths")
+
+            _ = parsed.port
+
+        return origins

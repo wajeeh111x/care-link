@@ -1,0 +1,75 @@
+# Confidential source documents and local reference material
+/docs/*.pdf
+/docs/private/
+/docs/confidential/
+*.confidential.*
+
+# Secrets: examples must contain placeholders only
+.env
+.env.*
+!.env.example
+*.env
+*.env.*
+!*.env.example
+.envrc
+secrets/
+.secrets/
+.aws/
+credentials*.json
+service-account*.json
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Python environments, caches and build artifacts
+.venv/
+venv/
+env/
+ENV/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.tox/
+.nox/
+*.egg-info/
+.coverage
+.coverage.*
+htmlcov/
+
+# Node, Astro and test outputs
+node_modules/
+.astro/
+.next/
+.vite/
+.turbo/
+dist/
+build/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+
+# Local storage, uploads, model files, logs and temporary previews
+/data/
+/uploads/
+/storage/
+/models/
+/tmp/
+/temp/
+*.sqlite
+*.sqlite3
+*.db
+*.dump
+*.log
+
+# Machine-specific editor and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+*.swo
