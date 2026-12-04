@@ -1,21 +1,17 @@
 # CareLink progress
 
-Last updated: 2026-12-03 (Asia/Karachi).
+Last updated: 2026-12-04 (Asia/Karachi).
 
 ## Current status
 
-Phase 01 is in progress. Phases 1.1–1.3 are complete for local development.
-Phase 1.4 PostgreSQL connectivity and integration tests are verified against Neon
-PostgreSQL 18.7; live API readiness and approval of the version deviation remain
-pending. Phase 1.5 Qdrant Cloud connectivity and FastAPI integration are verified;
-isolated live integration tests and supporting services remain pending.
-The broader runnable-stack acceptance gate is **not met** (CI, repeatable startup,
-remaining infrastructure and approvals are outstanding).
-
-Latest reported verification: 23 backend tests passed with no skips or failures,
-Ruff formatting and lint passed, and pip check found no broken requirements.
-Five frontend tests passed in the earlier Phase 1.3 run. No authentication,
-business tables, booking, records or AI code exists. Phases 02–08 have not started.
+Phase 2.1 user/profile models and migrations are complete and live-verified on
+Neon PostgreSQL 18 development/test databases. Phase 2.2 patient/doctor registration
+and Argon2id password security are complete: 70 backend and 5 frontend tests pass.
+No login, JWT or frontend authentication is implemented. PostgreSQL and Qdrant
+foundations are preserved. Historical entries below describe earlier checkpoints;
+this current status and latest Day 02 entry supersede stale blockers/counts.
+The broader runnable-stack/release gate remains open: CI, hosting eligibility,
+Astro advisories, private storage/ingestion and access-policy decisions are outstanding.
 
 ## Historical roadmap from the supplied plan (schedule superseded)
 
@@ -27,7 +23,7 @@ depends on the previous one; testing/security/documentation continue throughout.
 | Phase | Workstream / proposed window | Acceptance gate | Status |
 | --- | --- | --- | --- |
 | 01 | Foundations & kickoff / week 1 | Repeatable local start, frontend/API health check and baseline tests/CI | Frontend/API and database connectivity verified; remaining foundation gates pending |
-| 02 | Identity, profiles & access / weeks 1-2 | Role portals, verified doctors, forbidden clinical/AI access denied | Not started |
+| 02 | Identity, profiles & access / weeks 1-2 | Role portals, verified doctors, forbidden clinical/AI access denied | Models/migrations complete; registration in Phase 2.2; remaining identity/access pending |
 | 03 | Discovery & booking / weeks 2-3 | Book/cancel/reschedule, concurrency and overlap protection, role boundaries; Astro verdict | Not started |
 | 04 | Records, documents & SOAP / weeks 3-4 | Authorized history, private uploads, one signed report per completed visit, immutable content/addenda and patient download | Not started |
 | 05 | Qdrant & RAG / weeks 4-5 | Correct patient retrieval, update/delete propagation, idempotent rebuild, no cross-patient leakage | Not started |
@@ -241,3 +237,45 @@ JWT access/refresh tokens, patient/doctor registration, restricted admin provisi
 role-based access control and doctor verification. Start after applicable foundation
 gates are closed or explicitly deferred by the project lead; test authorization
 and failure paths alongside implementation.
+
+## Day 02 — December 4, 2026
+
+### Completed
+- User, patient and doctor database models.
+- PostgreSQL migrations applied.
+- Secure registration with Argon2id password hashing.
+- JWT access token authentication.
+- HttpOnly refresh cookies and token rotation.
+- Refresh token replay detection and session revocation.
+- CSRF origin validation.
+- Role-based access control.
+- Modern Astro login and registration pages.
+- Interactive Three.js medical animation.
+- Patient, doctor and admin dashboard foundations.
+- Browser authentication and session persistence.
+- CORS configuration and regression test corrections.
+- Backend and frontend dependency lockfiles updated.
+
+### Verification
+- Backend: 121 tests passed.
+- Frontend: 5 tests passed.
+- Astro diagnostics: 0 errors and 0 warnings.
+- Frontend lint: passed.
+- Production build: passed.
+- Python dependency check: passed.
+- Alembic revision: 67f8c623a05f (head).
+- Development cost: $0.
+
+### Outstanding
+- Align refresh cookie expiration with database expiration.
+- Additional API-level authentication security tests.
+- Cross-tab refresh coordination.
+- Production cookie and deployment configuration.
+- Existing Astro dependency security advisories.
+- Three.js bundle size optimization.
+- Starlette TestClient deprecation warning.
+
+### Status
+Day 02 implementation complete.
+Local verification successful.
+Production security verification pending.

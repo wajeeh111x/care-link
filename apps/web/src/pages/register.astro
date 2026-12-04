@@ -1,0 +1,715 @@
+
+
+---
+import MedicalScene from "../components/MedicalScene.astro";
+---
+
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Create Account | CareLink</title>
+  </head>
+
+  <body>
+    <header>
+      <a href="/" class="brand">
+        <span class="logo">+</span>
+        Care<span>Link</span>
+      </a>
+
+      <a href="/login" class="login-link">
+        Already a member? Sign in →
+      </a>
+    </header>
+
+    <main class="layout">
+      <section class="hero">
+        <span class="eyebrow">YOUR HEALTHCARE JOURNEY</span>
+
+        <h1>
+          A healthier<br />
+          <span>future starts</span><br />
+          here.
+        </h1>
+
+        <p>
+          Join a connected healthcare platform built
+          for patients and medical professionals.
+        </p>
+
+        <MedicalScene />
+
+        <div class="features">
+          <span>✓ Connected care</span>
+          <span>✓ Intelligent assistance</span>
+        </div>
+      </section>
+
+      <section class="glass">
+        <span class="eyebrow">GET STARTED</span>
+
+        <h2>Create your account</h2>
+        <p class="muted">Choose how you want to use CareLink.</p>
+
+        <fieldset class="role-grid">
+          <legend>Account type</legend>
+
+          <label class="role-card">
+            <input type="radio" name="role"
+              value="patient" checked />
+            <span class="role-icon">♡</span>
+            <strong>Patient</strong>
+            <small>Manage your healthcare</small>
+          </label>
+
+          <label class="role-card">
+            <input type="radio" name="role"
+              value="doctor" />
+            <span class="role-icon">✚</span>
+            <strong>Doctor</strong>
+            <small>Connect with patients</small>
+          </label>
+        </fieldset>
+
+        <form id="register-form" method="post">
+          <div class="field-grid">
+
+            <div class="full">
+              <label for="full-name">Full name *</label>
+              <input id="full-name"
+                maxlength="200" required
+                autocomplete="name"
+                placeholder="Enter your full name" />
+            </div>
+
+            <div class="full">
+              <label for="email">Email address *</label>
+              <input id="email" type="email"
+                maxlength="320" required
+                autocomplete="email"
+                placeholder="you@example.com" />
+            </div>
+
+            <div class="full">
+              <label for="password">Password *</label>
+
+              <div class="password-wrap">
+                <input id="password" type="password"
+                  minlength="15" maxlength="128"
+                  required autocomplete="new-password"
+                  placeholder="Minimum 15 characters" />
+
+                <button type="button" id="toggle"
+                  aria-label="Show password">
+                  Show
+                </button>
+              </div>
+
+              <div class="strength">
+                <div id="strength-bar"></div>
+              </div>
+
+              <small id="strength-label">
+                Use a long, unique passphrase.
+              </small>
+            </div>
+
+            <div>
+              <label for="city">City</label>
+              <input id="city" maxlength="120"
+                placeholder="Your city" />
+            </div>
+
+            <div>
+              <label for="gender">Gender</label>
+              <select id="gender">
+                <option value="">Select</option>
+                <option value="male">Male</option>
+                <option value="female">Female</option>
+                <option value="other">Other</option>
+              </select>
+            </div>
+
+          </div>
+
+          <fieldset id="patient-fields">
+            <legend>Patient information</legend>
+
+            <div class="field-grid">
+              <div>
+                <label for="dob">Date of birth</label>
+                <input type="date" id="dob" />
+              </div>
+
+              <div>
+                <label for="blood-group">Blood group</label>
+                <select id="blood-group">
+                  <option value="">Select</option>
+                  {["A+", "A-", "B+", "B-", "AB+",
+                    "AB-", "O+", "O-"].map(group => (
+                    <option value={group}>{group}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label for="phone">Phone</label>
+                <input id="phone" type="tel"
+                  maxlength="32" placeholder="Phone number" />
+              </div>
+
+              <div>
+                <label for="emergency">Emergency contact</label>
+                <input id="emergency"
+                  maxlength="300"
+                  placeholder="Emergency contact" />
+              </div>
+            </div>
+          </fieldset>
+
+          <fieldset id="doctor-fields" hidden disabled>
+            <legend>Professional information</legend>
+
+            <div class="field-grid">
+              <div class="full">
+                <label for="license">License number *</label>
+                <input id="license"
+                  maxlength="120" required
+                  placeholder="Medical registration number" />
+              </div>
+
+              <div class="full">
+                <label for="qualifications">Qualifications</label>
+                <input id="qualifications"
+                  maxlength="2000"
+                  placeholder="MBBS, FCPS, etc." />
+              </div>
+
+              <div>
+                <label for="experience">Years of experience</label>
+                <input id="experience" type="number"
+                  min="0" max="100" step="1" value="0" />
+              </div>
+
+              <div>
+                <label for="fee">Consultation fee</label>
+                <input id="fee" type="number"
+                  min="0" max="9999999999.99"
+                  step="0.01" value="0" />
+              </div>
+
+              <div class="full">
+                <label for="clinic">Clinic or hospital</label>
+                <input id="clinic" maxlength="200"
+                  placeholder="Clinic name" />
+              </div>
+
+              <div class="full">
+                <label>Consultation types</label>
+                <div class="checks">
+                  <label>
+                    <input type="checkbox" id="online" />
+                    Online
+                  </label>
+                  <label>
+                    <input type="checkbox" id="in-person" />
+                    In-person
+                  </label>
+                </div>
+              </div>
+
+              <div class="full">
+                <label for="bio">Professional bio</label>
+                <textarea id="bio" maxlength="4000"
+                  rows="3"></textarea>
+              </div>
+            </div>
+
+            <p class="notice">
+              Doctor accounts require verification before
+              clinical features become available.
+            </p>
+          </fieldset>
+
+          <p id="error" role="alert" hidden></p>
+          <p id="success" role="status" hidden></p>
+
+          <button type="submit" id="submit"
+            class="submit" disabled>
+            Create account →
+          </button>
+        </form>
+
+        <p class="footer-note">
+          CareLink development environment · Synthetic data only
+        </p>
+      </section>
+    </main>
+
+    <script>
+      import { register } from "../lib/auth";
+
+      const form =
+        document.querySelector<HTMLFormElement>("#register-form")!;
+
+      const patientFields =
+        document.querySelector<HTMLFieldSetElement>("#patient-fields")!;
+
+      const doctorFields =
+        document.querySelector<HTMLFieldSetElement>("#doctor-fields")!;
+
+      const password =
+        document.querySelector<HTMLInputElement>("#password")!;
+
+      const button =
+        document.querySelector<HTMLButtonElement>("#submit")!;
+
+      const error =
+        document.querySelector<HTMLParagraphElement>("#error")!;
+
+      const success =
+        document.querySelector<HTMLParagraphElement>("#success")!;
+
+      const toggle =
+        document.querySelector<HTMLButtonElement>("#toggle")!;
+
+      let role: "patient" | "doctor" = "patient";
+
+      function value(id: string): string {
+        return document.querySelector<
+          HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
+        >(`#${id}`)!.value.trim();
+      }
+
+      function checked(id: string): boolean {
+        return document.querySelector<HTMLInputElement>(`#${id}`)!.checked;
+      }
+
+      document.querySelectorAll<HTMLInputElement>(
+        'input[name="role"]'
+      ).forEach(input => {
+        input.addEventListener("change", () => {
+          role = input.value === "doctor" ? "doctor" : "patient";
+
+          patientFields.hidden = role !== "patient";
+          patientFields.disabled = role !== "patient";
+
+          doctorFields.hidden = role !== "doctor";
+          doctorFields.disabled = role !== "doctor";
+        });
+      });
+
+      toggle.addEventListener("click", () => {
+        const visible = password.type === "password";
+        password.type = visible ? "text" : "password";
+        toggle.textContent = visible ? "Hide" : "Show";
+        toggle.setAttribute(
+          "aria-label", visible ? "Hide password" : "Show password"
+        );
+      });
+
+      password.addEventListener("input", () => {
+        const length = password.value.length;
+
+        const bar =
+          document.querySelector<HTMLElement>("#strength-bar")!;
+
+        const label =
+          document.querySelector<HTMLElement>("#strength-label")!;
+
+        bar.style.width = `${Math.min(length / 24 * 100, 100)}%`;
+
+        bar.style.background =
+          length < 15 ? "#f87171" : "#2dd4bf";
+
+        label.textContent = length < 15
+          ? `Minimum 15 characters (${length}/15)`
+          : "Minimum length satisfied. Use a unique passphrase.";
+      });
+
+      form.addEventListener("submit", async event => {
+        event.preventDefault();
+
+        button.disabled = true;
+        button.textContent = "Creating your account...";
+        error.hidden = true;
+        success.hidden = true;
+
+        const profile: Record<string, unknown> = {
+          full_name: value("full-name"),
+          city: value("city") || null,
+          gender: value("gender") || null,
+        };
+
+        if (role === "patient") {
+          Object.assign(profile, {
+            dob: value("dob") || null,
+            phone: value("phone") || null,
+            blood_group: value("blood-group") || null,
+            emergency_contact: value("emergency") || null,
+          });
+        } else {
+          const consultationTypes: string[] = [];
+
+          if (checked("online")) consultationTypes.push("online");
+          if (checked("in-person")) consultationTypes.push("in-person");
+
+          Object.assign(profile, {
+            license_no: value("license"),
+            qualifications: value("qualifications") || null,
+            experience_years: Number(value("experience") || 0),
+            fee: value("fee") || "0",
+            clinic: value("clinic") || null,
+            bio: value("bio") || null,
+            consultation_types: consultationTypes,
+          });
+        }
+
+        try {
+          await register({
+            email: value("email"),
+            password: password.value,
+            role,
+            profile,
+          });
+
+          password.value = "";
+
+          success.textContent = role === "doctor"
+            ? "Account created. Doctor verification is pending."
+            : "Your account has been created successfully.";
+
+          success.hidden = false;
+
+          window.location.assign("/login");
+
+        } catch (err) {
+          error.textContent = err instanceof Error
+            ? err.message
+            : "Registration failed.";
+
+          error.hidden = false;
+          button.disabled = false;
+          button.textContent = "Create account →";
+        }
+      });
+
+      button.disabled = false;
+    </script>
+  </body>
+</html>
+
+<style is:global>
+  * { box-sizing: border-box; }
+
+  [hidden] { display: none !important; }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    color: #f1f5f9;
+    font-family: Inter, Arial, sans-serif;
+    background:
+      radial-gradient(ellipse at 10% 15%, #10363e, transparent 45%),
+      radial-gradient(ellipse at 95% 90%, #142e4c, transparent 40%),
+      #060e1b;
+  }
+
+  header {
+    max-width: 1440px;
+    margin: auto;
+    padding: 28px 5%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+  }
+
+  .brand {
+    color: white;
+    font-size: 28px;
+    font-weight: 800;
+    text-decoration: none;
+    letter-spacing: -1px;
+  }
+
+  .brand span { color: #5eead4; }
+
+  .brand .logo {
+    display: inline-grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    background: linear-gradient(145deg, #5eead4, #0d9488);
+    color: #063b35;
+    margin-right: 8px;
+  }
+
+  .login-link {
+    color: #5eead4;
+    text-decoration: none;
+    font-size: 13px;
+  }
+
+  .layout {
+    max-width: 1320px;
+    margin: auto;
+    display: grid;
+    grid-template-columns: 0.9fr 1.1fr;
+    align-items: start;
+    gap: 70px;
+    padding: 35px 5% 60px;
+  }
+
+  .hero {
+    position: sticky;
+    top: 40px;
+    padding-top: 35px;
+  }
+
+  .eyebrow {
+    color: #5eead4;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 2px;
+  }
+
+  h1 {
+    font-size: clamp(42px, 5vw, 75px);
+    letter-spacing: -3px;
+    line-height: 1.05;
+    margin: 22px 0;
+  }
+
+  h1 span {
+    color: #5eead4;
+    background: linear-gradient(90deg, #5eead4, #38bdf8);
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .hero p, .muted {
+    color: #94a3b8;
+    line-height: 1.7;
+  }
+
+  .features {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 15px;
+    color: #94a3b8;
+    font-size: 13px;
+  }
+
+  .glass {
+    border: 1px solid #ffffff20;
+    background: linear-gradient(145deg, #1e293bbb, #0f172acc);
+    backdrop-filter: blur(24px);
+    border-radius: 28px;
+    padding: 35px;
+    box-shadow: 0 30px 80px #00000055;
+  }
+
+  h2 {
+    font-size: 32px;
+    letter-spacing: -1px;
+    margin: 15px 0 5px;
+  }
+
+  fieldset {
+    border: 0;
+    padding: 0;
+    margin: 25px 0;
+    min-width: 0;
+  }
+
+  legend {
+    font-weight: 600;
+    color: #cbd5e1;
+    font-size: 13px;
+    margin-bottom: 12px;
+  }
+
+  .role-grid, .field-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 15px;
+  }
+
+  .role-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    padding: 20px;
+    border: 1px solid #334155;
+    border-radius: 16px;
+    cursor: pointer;
+    background: #0b1628;
+    transition: transform .25s, border-color .25s;
+  }
+
+  .role-card:hover {
+    transform: translateY(-4px);
+    border-color: #2dd4bf;
+  }
+
+  .role-card:has(input:checked) {
+    border-color: #2dd4bf;
+    background: #123b4055;
+    box-shadow: 0 0 20px #14b8a619;
+  }
+
+  .role-card input {
+    position: absolute;
+    top: 15px;
+    right: 15px;
+    width: auto;
+    accent-color: #2dd4bf;
+  }
+
+  .role-icon {
+    font-size: 30px;
+    color: #5eead4;
+  }
+
+  small {
+    color: #94a3b8;
+    font-size: 12px;
+  }
+
+  .full { grid-column: 1 / -1; }
+
+  label {
+    display: block;
+    font-size: 13px;
+    color: #cbd5e1;
+    margin-bottom: 8px;
+  }
+
+  input, select, textarea {
+    width: 100%;
+    min-width: 0;
+    background: #060e1b99;
+    border: 1px solid #334155;
+    color: white;
+    border-radius: 11px;
+    padding: 13px;
+    font: inherit;
+    font-size: 14px;
+    color-scheme: dark;
+  }
+
+  input:focus, select:focus, textarea:focus {
+    outline: 2px solid #2dd4bf;
+    outline-offset: 1px;
+  }
+
+  .password-wrap { position: relative; }
+
+  .password-wrap input { padding-right: 65px; }
+
+  #toggle {
+    position: absolute;
+    right: 12px;
+    top: 13px;
+    border: 0;
+    background: transparent;
+    color: #94a3b8;
+    cursor: pointer;
+  }
+
+  .strength {
+    height: 4px;
+    background: #334155;
+    border-radius: 10px;
+    margin: 10px 0;
+    overflow: hidden;
+  }
+
+  #strength-bar {
+    width: 0;
+    height: 100%;
+    transition: width .3s;
+  }
+
+  .checks { display: flex; gap: 20px; }
+
+  .checks input {
+    width: auto;
+    accent-color: #14b8a6;
+  }
+
+  .notice {
+    color: #99f6e4;
+    background: #14b8a619;
+    border: 1px solid #14b8a633;
+    border-radius: 10px;
+    padding: 13px;
+    font-size: 12px;
+    line-height: 1.6;
+  }
+
+  .submit {
+    width: 100%;
+    padding: 16px;
+    border: 0;
+    border-radius: 12px;
+    background: linear-gradient(110deg, #0f766e, #0e7490);
+    color: white;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform .2s, box-shadow .2s;
+  }
+
+  .submit:hover:not(:disabled) {
+    transform: translateY(-3px);
+    box-shadow: 0 10px 30px #0d948855;
+  }
+
+  .submit:disabled { opacity: .6; }
+
+  #error, #success {
+    padding: 12px;
+    border-radius: 10px;
+    font-size: 13px;
+  }
+
+  #error { background: #ef444419; color: #fca5a5; }
+  #success { background: #14b8a619; color: #99f6e4; }
+
+  .footer-note {
+    color: #94a3b8;
+    text-align: center;
+    font-size: 11px;
+    margin-top: 22px;
+  }
+
+  @media (max-width: 850px) {
+    .layout {
+      grid-template-columns: 1fr;
+      gap: 20px;
+    }
+
+    .hero { position: static; text-align: center; }
+    .features { justify-content: center; }
+    .glass { padding: 24px; }
+    h1 { font-size: 45px; }
+  }
+
+  @media (max-width: 450px) {
+    .field-grid { grid-template-columns: 1fr; }
+    .role-card { padding: 12px; }
+    header { flex-wrap: wrap; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation: none !important;
+      transition: none !important;
+    }
+  }
+</style>

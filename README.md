@@ -1,6 +1,6 @@
 # CareLink
 
-AI-assisted doctor and patient platform, currently at Phase 1.3 frontend initialization.
+AI-assisted doctor and patient platform, currently at Phase 2.2 patient/doctor registration and password security.
 The FastAPI backend provides configuration, development CORS, health and API docs.
 The Astro-only frontend includes a responsive landing page and health indicator. This is not a clinical product.
 
@@ -68,7 +68,7 @@ Shared packages will be introduced only when real shared code exists.
 
 Astro 5 SSR + native Astro components + TypeScript + Tailwind for the web; FastAPI + Pydantic,
 SQLAlchemy and Alembic for the API. PostgreSQL will be authoritative, Qdrant
-rebuildable, and uploaded files private. These services are not configured yet.
+rebuildable, and uploaded files private. Neon PostgreSQL 18 and Qdrant Cloud are configured; private file storage remains pending.
 The MVP AI layer will use Groq API free tier only. The model remains configurable.
 Groq account eligibility, quotas and model capabilities still require verification. AI supports authorized doctors, never
 advises patients directly, and requires citations and doctor review.
@@ -83,8 +83,7 @@ These private references are intentionally absent from any future clone.
 
 The original PDF roadmap is historical; the active target is December 17, 2026. This requested setup is complete;
 the source plan's broader Phase 1 runnable-stack/CI gate remains pending. Frontend
-initialization, databases, Docker and CI remain pending. Backend initialization is
-completed separately as Phase 1.2.
+and database initialization are complete. Docker remains deferred and CI is pending.
 
 ## Git and privacy
 
@@ -131,7 +130,7 @@ variables override dotenv values. No `.env` is required for default development.
 APP_ENV accepts development/test/production; DATA_MODE accepts only synthetic.
 CORS_ORIGINS must be a JSON list of explicit HTTP(S) origins, without paths or
 trailing slashes. Use `[]` to disable browser cross-origin access. Restart after
-configuration changes. CORS permits GET and no credentialed requests in this milestone.
+configuration changes. CORS permits GET and POST for explicitly trusted origins, with no credentialed requests.
 CORS is browser policy, not authorization. No production deployment is configured.
 
 Example PowerShell override:
@@ -176,15 +175,13 @@ Production preview: from apps/web, set `$env:HOST='127.0.0.1'` and
 ## Phase 1.4 PostgreSQL infrastructure
 
 PostgreSQL is the source of truth. SQLAlchemy 2, psycopg 3 and Alembic are installed
-in the root environment. No business tables or migration revisions exist yet.
+in the root environment. Phase 2.1 added users and profiles through revision 0001_users_profiles.
 
-Local prerequisite: install PostgreSQL **16** for Windows from
-https://www.postgresql.org/download/windows/ (EDB installer). Select the server and
-command-line tools; pgAdmin is optional. No Docker, WSL, StackBuilder add-ons or paid
-service is needed. Installation/service setup may require Windows administrator
-access. Start the PostgreSQL service and confirm its port (default 5432).
+Current database: managed Neon PostgreSQL 18, with separate carelink_dev and
+carelink_test databases already configured. No native PostgreSQL installation is
+required. Keep connection strings only in ignored root .env.
 
-Create dedicated non-superuser login roles and two empty databases: `carelink` and
+Create dedicated non-superuser login roles and two empty databases: `carelink_dev` and
 `carelink_test`, preferably with different owner roles. Set passwords interactively
 with psql `\password`, never in shell history or committed scripts. Give each role
 access only to its own database/schema. Store URL-encoded credentials in ignored
@@ -214,11 +211,10 @@ Future revisions: use `alembic -c apps/api/alembic.ini revision --autogenerate -
 and review before `upgrade head`; neither is needed in this milestone.
 
 Integration tests require TEST_DATABASE_URL ending in a database name `_test`,
-distinct from DATABASE_URL. They check PostgreSQL 16, SELECT 1 and temporary-table
+distinct from DATABASE_URL. They check PostgreSQL 16/18 compatibility, SELECT 1 and temporary-table
 rollback/session release. They skip only when not configured; configured connection
 failures fail the tests. No real patient data or persistent business tables are used.
-Current machine lacks detected PostgreSQL installation/configuration; live checks
-are pending. Astro's six known advisories remain an unresolved deployment blocker.
+Managed Neon live checks now pass; the previous native-install blocker is obsolete. Astro's six known advisories remain an unresolved deployment blocker.
 
 ## Active 14-day MVP sprint
 
@@ -229,7 +225,7 @@ Render hosts FastAPI; Vercel hosts the Astro-only frontend. PostgreSQL and Qdran
 will be managed services, subject to verified free-tier eligibility and limits.
 No resources were created by this planning update.
 
-Open blockers: database connectivity/test DB; Astro security advisories and version
+Open blockers: Astro security advisories and version
 approval; Vercel Hobby eligibility; Render quotas/sleep and free PostgreSQL expiry;
 private durable storage; Qdrant/LLM access; deployment source permissions; clinical
 access/retention and evaluation requirements. All remain tracked in the sprint plan.
@@ -247,3 +243,61 @@ Chat streams; JSON reports use supported model capabilities plus Pydantic valida
 Rate limits/timeouts fail safely, with bounded retries and no paid/provider fallback.
 No Ollama/Claude integration is scheduled. Keep keys backend-only and synthetic data
 only. Full design and acceptance criteria: docs/adr/0006-groq-only-mvp.md.
+
+## Day 02 / Phase 2.1 (December 4, 2026)
+
+Existing foundations were reviewed from commit 6cb91bd. No frontend/authentication
+features are added. Models: User, PatientProfile, DoctorProfile in app/models/users.py;
+ADR 0007 records constraints, nullability and deferred discovery tables.
+No password hashes are exposed in repr or API responses; there are no user endpoints.
+The next milestone must hash passwords and explicitly allowlist response fields.
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest apps/api/tests --tb=short
+.\.venv\Scripts\python.exe -m ruff check apps/api
+.\.venv\Scripts\python.exe -m ruff format --check apps/api
+```
+
+Migration tests require carelink_test and create unique schemas rolled back on exit;
+existing public data is preserved. After all migration/model tests pass, the guarded
+`scripts/apply_phase_2_1.py` command upgrades test first, then development, requires
+TLS and expected database names, and refuses unknown revisions/unversioned tables.
+It prints no provider errors or URLs. Do not downgrade development as a test.
+No GitHub push is performed. See docs/PHASE_2_1_REPORT.md for actual results.
+
+## Phase 2.2 registration (December 4, 2026)
+
+`POST /api/v1/auth/register` accepts JSON with `email`, `password`, `role` and
+`profile`. Role must be `patient` or `doctor`. Both require `profile.full_name`;
+doctors also require `profile.license_no`. Additional validated demographic fields
+are described by Swagger/OpenAPI. Unknown fields are rejected, including admin,
+verification status, active flag, ratings, user ID and password hash overrides.
+
+Passwords are 15-128 characters, with Unicode/spaces preserved (no trimming or
+composition rules); blank-only, NUL and invalid Unicode values are rejected.
+Passwords are wrapped in SecretStr and stored only as salted Argon2id hashes using
+argon2-cffi's RFC 9106 low-memory profile: 64 MiB, 3 iterations, parallelism 4.
+Email syntax is validated without DNS/mail delivery; emails are trimmed, normalized
+and lowercased. This does not prove ownership of an email address.
+
+Successful registration returns 201 with id, email, role, is_active, created_at and
+verification_status (pending for doctors, null for patients). It creates no session
+or token. Both user/profile commit together. PostgreSQL uniqueness handles concurrent
+registration: duplicate email returns 409; invalid input returns a sanitized 422;
+unavailable database/persistence returns a generic 503. No raw validation input,
+password, hash or database error is returned. CORS is not an authorization mechanism.
+
+Use Swagger locally with synthetic accounts only. Do not place real passwords in
+shell commands/history or enable request-body/SQL parameter logging. No frontend
+authentication pages exist. No new environment secrets or database migrations are
+needed for this milestone. Existing schema revision remains 0001_users_profiles.
+
+Run the backend commands above. Registration integration tests use a unique,
+committed schema in carelink_test to test genuine parallel transactions, then drop
+only that generated schema in teardown. Public test data and development data are
+untouched. An interrupted test run can leave a phase22_* schema; inspect ownership
+before manual cleanup. Never run these tests against carelink_dev.
+
+See docs/PHASE_2_2_REPORT.md and ADR 0008. Login/JWT, email ownership verification,
+account recovery, abuse/rate-limit controls and admin provisioning remain future
+work. Registration must not be publicly deployed until release security gates pass.

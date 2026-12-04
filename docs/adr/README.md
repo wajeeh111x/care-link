@@ -18,3 +18,7 @@ Astro verdict after booking; confirmed LLM/embedding models; deployment/recovery
 - 0005: Astro-only frontend (accepted; supersedes React proposals).
 
 - 0006: Groq-only MVP; provider-independent generation boundary (accepted).
+
+- 0007: User/profile models and safe migration testing (accepted).
+
+- 0008: Public registration, Argon2id and atomic profile creation (accepted).

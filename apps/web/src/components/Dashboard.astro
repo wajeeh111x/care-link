@@ -1,0 +1,565 @@
+
+---
+interface Props {
+  role: "patient" | "doctor" | "admin";
+}
+
+const { role } = Astro.props;
+
+const workspaces = {
+  patient: {
+    title: "Patient workspace",
+    description: "Your health, connected.",
+    items: [
+      "Find doctors",
+      "Appointments",
+      "Medical records",
+      "Reports",
+    ],
+  },
+  doctor: {
+    title: "Doctor workspace",
+    description: "Deliver smarter, connected care.",
+    items: [
+      "Appointments",
+      "Patient records",
+      "SOAP reports",
+      "AI assistant",
+    ],
+  },
+  admin: {
+    title: "Administration workspace",
+    description: "Manage the CareLink platform.",
+    items: [
+      "User management",
+      "Doctor verification",
+      "Audit logs",
+      "System monitoring",
+    ],
+  },
+};
+
+const workspace = workspaces[role];
+---
+
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport"
+      content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>{workspace.title} | CareLink</title>
+  </head>
+
+  <body data-role={role}>
+    <div id="loading" role="status">
+      <div class="spinner"></div>
+      Verifying your session...
+    </div>
+
+    <section id="session-error" hidden>
+      <h2>Unable to open workspace</h2>
+      <p id="error-message" role="alert"></p>
+      <a href="/login">Return to sign in</a>
+    </section>
+
+    <div id="dashboard" class="dashboard" hidden>
+      <aside class="sidebar">
+        <a href="/" class="brand">✚ Care<span>Link</span></a>
+
+        <p class="section-label">WORKSPACE</p>
+
+        <nav aria-label="Workspace">
+          <span class="nav-item active">◈ Overview</span>
+
+          {workspace.items.map(item => (
+            <span class="nav-item unavailable">
+              ◇ {item}
+            </span>
+          ))}
+        </nav>
+
+        <div class="sidebar-bottom">
+          <div class="account">
+            <div class="avatar" id="avatar">C</div>
+            <div>
+              <strong id="account-name">CareLink user</strong>
+              <small>{role}</small>
+            </div>
+          </div>
+
+          <button id="logout">↪ Sign out</button>
+          <p id="logout-error" role="alert"></p>
+        </div>
+      </aside>
+
+      <main>
+        <header>
+          <div>
+            <p class="muted">{workspace.title}</p>
+            <h1>Welcome to CareLink</h1>
+          </div>
+
+          <span class="role-label">{role}</span>
+        </header>
+
+        <section class="banner">
+          <div>
+            <p class="eyebrow">CONNECTED HEALTHCARE</p>
+            <h2>{workspace.description}</h2>
+            <p>One platform. A better healthcare experience.</p>
+          </div>
+
+          <div class="orb" aria-hidden="true">
+            <div class="cross">✚</div>
+            <div class="ring ring-one"></div>
+            <div class="ring ring-two"></div>
+          </div>
+        </section>
+
+        {role === "doctor" && (
+          <section class="notice">
+            Clinical features require doctor verification
+            and patient-specific authorization.
+          </section>
+        )}
+
+        <h2 class="section-title">Workspace overview</h2>
+
+        <div class="cards">
+          {workspace.items.map((item, i) => (
+            <article class="card">
+              <div class="card-icon">
+                {["✚", "◷", "▤", "✧"][i]}
+              </div>
+
+              <h3>{item}</h3>
+              <strong class="stat">—</strong>
+              <p class="muted">Coming in a future phase</p>
+            </article>
+          ))}
+        </div>
+
+        <section class="activity">
+          <h2>Account information</h2>
+
+          <div class="detail">
+            <span>Email</span>
+            <strong id="user-email"></strong>
+          </div>
+
+          <div class="detail">
+            <span>Account role</span>
+            <strong>{role}</strong>
+          </div>
+
+          <div class="detail">
+            <span>Account status</span>
+            <strong class="green">Active</strong>
+          </div>
+        </section>
+
+        <footer>
+          CareLink · Development environment · Synthetic data only
+        </footer>
+      </main>
+    </div>
+
+    <script>
+      import { getCurrentUser, logout } from "../lib/auth";
+
+      const loading = document.querySelector<HTMLElement>("#loading")!;
+      const dashboard = document.querySelector<HTMLElement>("#dashboard")!;
+      const failure = document.querySelector<HTMLElement>("#session-error")!;
+      const error = document.querySelector<HTMLElement>("#error-message")!;
+
+      const expectedRole = document.body.dataset.role;
+
+      async function initialize() {
+        try {
+          const user = await getCurrentUser();
+
+          if (!user.is_active) {
+            throw new Error("Account is inactive.");
+          }
+
+          if (user.role !== expectedRole) {
+            const routes = {
+              patient: "/patient/dashboard",
+              doctor: "/doctor/dashboard",
+              admin: "/admin/dashboard",
+            };
+
+            window.location.replace(routes[user.role]);
+            return;
+          }
+
+          document.querySelector("#user-email")!.textContent =
+            user.email;
+
+          document.querySelector("#avatar")!.textContent =
+            user.email.charAt(0).toUpperCase();
+
+          dashboard.hidden = false;
+
+        } catch {
+          error.textContent =
+            "Your session is unavailable. Please sign in again.";
+
+          failure.hidden = false;
+
+        } finally {
+          loading.hidden = true;
+        }
+      }
+
+      const logoutButton =
+        document.querySelector<HTMLButtonElement>("#logout")!;
+
+      logoutButton.addEventListener("click", async () => {
+        logoutButton.disabled = true;
+
+        try {
+          await logout();
+
+          dashboard.hidden = true;
+          window.location.replace("/login");
+
+        } catch {
+          document.querySelector("#logout-error")!.textContent =
+            "Sign out failed. Please retry.";
+
+          logoutButton.disabled = false;
+        }
+      });
+
+      window.addEventListener("pageshow", event => {
+        if (event.persisted) {
+          window.location.reload();
+        }
+      });
+
+      initialize();
+    </script>
+  </body>
+</html>
+
+<style is:global>
+  * { box-sizing: border-box; }
+
+  [hidden] { display: none !important; }
+
+  body {
+    margin: 0;
+    background: #060e1b;
+    color: #f1f5f9;
+    font-family: Inter, Arial, sans-serif;
+  }
+
+  .dashboard {
+    display: grid;
+    grid-template-columns: 250px minmax(0, 1fr);
+    min-height: 100vh;
+  }
+
+  .sidebar {
+    display: flex;
+    flex-direction: column;
+    background: #101b2c;
+    border-right: 1px solid #ffffff10;
+    padding: 28px 18px;
+  }
+
+  .brand {
+    text-decoration: none;
+    color: white;
+    font-size: 27px;
+    font-weight: 800;
+    padding: 10px;
+  }
+
+  .brand span { color: #5eead4; }
+
+  .section-label {
+    color: #94a3b8;
+    font-size: 10px;
+    letter-spacing: 2px;
+    margin: 45px 12px 15px;
+  }
+
+  nav {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .nav-item {
+    padding: 15px 12px;
+    border-radius: 12px;
+    color: #94a3b8;
+    font-size: 14px;
+  }
+
+  .active {
+    background: #14b8a622;
+    color: #5eead4;
+    border: 1px solid #14b8a644;
+  }
+
+  .unavailable { opacity: .65; }
+
+  .sidebar-bottom { margin-top: auto; padding-top: 50px; }
+
+  .account {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 15px 0;
+  }
+
+  .account strong { font-size: 13px; }
+
+  .account small {
+    display: block;
+    color: #94a3b8;
+    margin-top: 6px;
+  }
+
+  .avatar {
+    display: grid;
+    place-items: center;
+    background: #0f766e;
+    border-radius: 13px;
+    width: 42px;
+    height: 42px;
+    font-weight: bold;
+  }
+
+  #logout {
+    width: 100%;
+    padding: 13px;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    color: #fca5a5;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  #logout-error { color: #fca5a5; font-size: 12px; }
+
+  main {
+    min-width: 0;
+    padding: 35px;
+    background: radial-gradient(
+      ellipse at top right, #12313c, transparent 50%
+    );
+  }
+
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 20px;
+    margin-bottom: 30px;
+  }
+
+  h1 {
+    margin: 8px 0;
+    font-size: clamp(25px, 3vw, 36px);
+    letter-spacing: -1px;
+  }
+
+  .muted { color: #94a3b8; font-size: 13px; }
+
+  .role-label {
+    padding: 10px 15px;
+    border: 1px solid #14b8a644;
+    background: #14b8a619;
+    color: #99f6e4;
+    border-radius: 20px;
+    text-transform: capitalize;
+    font-size: 12px;
+  }
+
+  .banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    border: 1px solid #5eead433;
+    border-radius: 24px;
+    padding: 35px;
+    background: linear-gradient(120deg, #10383e, #122438);
+    overflow: hidden;
+  }
+
+  .eyebrow {
+    font-size: 10px;
+    letter-spacing: 2px;
+    color: #5eead4;
+  }
+
+  .banner h2 { font-size: clamp(22px, 3vw, 32px); }
+  .banner p { color: #b5c8d9; }
+
+  .orb {
+    position: relative;
+    display: grid;
+    place-items: center;
+    flex: 0 0 160px;
+    height: 160px;
+    perspective: 600px;
+  }
+
+  .cross {
+    font-size: 90px;
+    color: #5eead4;
+    text-shadow:
+      3px 3px #0f766e,
+      6px 6px #115e59,
+      0 0 40px #14b8a666;
+    animation: revolve 8s linear infinite;
+  }
+
+  .ring {
+    position: absolute;
+    inset: 15px 0;
+    border: 1px solid #5eead455;
+    border-radius: 50%;
+  }
+
+  .ring-one { transform: rotate(35deg); }
+  .ring-two { transform: rotate(-35deg); }
+
+  .section-title {
+    margin-top: 32px;
+    font-size: 20px;
+  }
+
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 18px;
+  }
+
+  .card, .activity {
+    padding: 23px;
+    background: linear-gradient(145deg, #172538, #101b2c);
+    border: 1px solid #ffffff15;
+    border-radius: 18px;
+    box-shadow: 0 12px 30px #00000022;
+  }
+
+  .card {
+    transition: transform .25s, border-color .25s;
+  }
+
+  .card:hover {
+    transform: translateY(-5px);
+    border-color: #14b8a655;
+  }
+
+  .card-icon {
+    display: grid;
+    place-items: center;
+    width: 45px;
+    height: 45px;
+    border-radius: 13px;
+    background: #14b8a619;
+    color: #5eead4;
+    font-size: 25px;
+  }
+
+  .card h3 { font-size: 14px; }
+  .stat { font-size: 32px; }
+
+  .notice {
+    padding: 16px;
+    border: 1px solid #fbbf2444;
+    background: #fbbf2410;
+    color: #fde68a;
+    border-radius: 12px;
+    margin-top: 20px;
+    font-size: 13px;
+  }
+
+  .activity { margin-top: 25px; }
+  .activity h2 { font-size: 19px; }
+
+  .detail {
+    display: flex;
+    justify-content: space-between;
+    gap: 15px;
+    padding: 17px 0;
+    border-bottom: 1px solid #ffffff10;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+  }
+
+  .detail span { color: #94a3b8; }
+  .green { color: #5eead4; }
+
+  footer {
+    color: #94a3b8;
+    font-size: 11px;
+    text-align: center;
+    margin-top: 30px;
+  }
+
+  #loading, #session-error {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 20px;
+    padding: 25px;
+    text-align: center;
+  }
+
+  #session-error a { color: #5eead4; }
+
+  .spinner {
+    width: 45px;
+    height: 45px;
+    border: 3px solid #1e293b;
+    border-top-color: #2dd4bf;
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+  }
+
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+
+  @keyframes revolve {
+    from { transform: rotateY(0deg); }
+    to { transform: rotateY(360deg); }
+  }
+
+  @media (max-width: 1100px) {
+    .cards {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 750px) {
+    .dashboard { grid-template-columns: 1fr; }
+    .sidebar { padding: 15px; }
+    nav { display: none; }
+    .section-label { display: none; }
+    .sidebar-bottom { padding-top: 0; }
+    main { padding: 20px; }
+    .banner { padding: 20px; }
+    .orb { flex-basis: 90px; }
+    .cross { font-size: 60px; }
+    .card { padding: 15px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation: none !important;
+      transition: none !important;
+    }
+  }
+</style>

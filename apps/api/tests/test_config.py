@@ -51,4 +51,4 @@ def test_cors_preflight(client: TestClient, origin: str, status: int) -> None:
 def test_cors_health_response(client: TestClient) -> None:
     response = client.get("/api/v1/health", headers={"Origin": "http://localhost:4321"})
     assert response.headers["access-control-allow-origin"] == "http://localhost:4321"
-    assert "access-control-allow-credentials" not in response.headers
+    assert response.headers["access-control-allow-credentials"] == "true"

@@ -1,0 +1,155 @@
+"""Account persistence only; never serialize ORM users as public responses."""
+
+from datetime import date, datetime
+from decimal import Decimal
+from enum import StrEnum
+from uuid import UUID, uuid4
+
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    Date,
+    DateTime,
+    Enum,
+    ForeignKeyConstraint,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+    text,
+)
+from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db.base import Base
+
+
+class UserRole(StrEnum):
+    PATIENT = "patient"
+    DOCTOR = "doctor"
+    ADMIN = "admin"
+
+
+class VerificationStatus(StrEnum):
+    PENDING = "pending"
+    VERIFIED = "verified"
+    REJECTED = "rejected"
+
+
+def enum_type(enum, name):
+    return Enum(
+        enum,
+        name=name,
+        native_enum=False,
+        create_constraint=True,
+        validate_strings=True,
+        values_callable=lambda cls: [item.value for item in cls],
+    )
+
+
+class User(Base):
+    __tablename__ = "users"
+    __table_args__ = (
+        UniqueConstraint("id", "role", name="uq_users_id_role"),
+        CheckConstraint(
+            "email = lower(trim(email)) AND position('@' in email) > 1",
+            name="ck_users_email_normalized",
+        ),
+        CheckConstraint("length(trim(password_hash)) > 0", name="ck_users_password_hash_nonempty"),
+    )
+    id: Mapped[UUID] = mapped_column(
+        primary_key=True, default=uuid4, server_default=text("gen_random_uuid()")
+    )
+    email: Mapped[str] = mapped_column(String(320), unique=True)
+    password_hash: Mapped[str] = mapped_column(Text, deferred=True, deferred_raiseload=True)
+    role: Mapped[UserRole] = mapped_column(enum_type(UserRole, "user_role"))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    patient_profile: Mapped["PatientProfile | None"] = relationship(
+        back_populates="user", cascade="all, delete-orphan", passive_deletes=True
+    )
+    doctor_profile: Mapped["DoctorProfile | None"] = relationship(
+        back_populates="user", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+    def __repr__(self):
+        return f"User(id={self.id!r})"
+
+
+class PatientProfile(Base):
+    __tablename__ = "patient_profiles"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["user_id", "user_role"],
+            ["users.id", "users.role"],
+            ondelete="CASCADE",
+            name="fk_patient_user_role",
+        ),
+        CheckConstraint("user_role = 'patient'", name="ck_patient_role"),
+        CheckConstraint("length(trim(full_name)) > 0", name="ck_patient_name"),
+        CheckConstraint(
+            "blood_group IN ('A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-')",
+            name="ck_patient_blood_group",
+        ),
+    )
+    user_id: Mapped[UUID] = mapped_column(primary_key=True)
+    user_role: Mapped[str] = mapped_column(String(7), default="patient", server_default="patient")
+    full_name: Mapped[str] = mapped_column(String(200))
+    dob: Mapped[date | None] = mapped_column(Date)
+    gender: Mapped[str | None] = mapped_column(String(40))
+    phone: Mapped[str | None] = mapped_column(String(32))
+    city: Mapped[str | None] = mapped_column(String(120))
+    blood_group: Mapped[str | None] = mapped_column(String(3))
+    emergency_contact: Mapped[str | None] = mapped_column(String(300))
+    user: Mapped[User] = relationship(back_populates="patient_profile")
+
+
+class DoctorProfile(Base):
+    __tablename__ = "doctor_profiles"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["user_id", "user_role"],
+            ["users.id", "users.role"],
+            ondelete="CASCADE",
+            name="fk_doctor_user_role",
+        ),
+        CheckConstraint("user_role = 'doctor'", name="ck_doctor_role"),
+        CheckConstraint("length(trim(full_name)) > 0", name="ck_doctor_name"),
+        CheckConstraint("length(trim(license_no)) > 0", name="ck_doctor_license"),
+        CheckConstraint("experience_years >= 0", name="ck_doctor_experience"),
+        CheckConstraint("fee >= 0", name="ck_doctor_fee"),
+        CheckConstraint(
+            "rating_avg BETWEEN 0 AND 5 AND rating_count >= 0", name="ck_doctor_rating"
+        ),
+        CheckConstraint(
+            "consultation_types <@ ARRAY['online','in-person']::varchar[]",
+            name="ck_doctor_consultation_types",
+        ),
+        Index("ix_doctor_status_city", "status", "city"),
+    )
+    user_id: Mapped[UUID] = mapped_column(primary_key=True)
+    user_role: Mapped[str] = mapped_column(String(7), default="doctor", server_default="doctor")
+    full_name: Mapped[str] = mapped_column(String(200))
+    gender: Mapped[str | None] = mapped_column(String(40))
+    photo_url: Mapped[str | None] = mapped_column(Text)
+    qualifications: Mapped[str | None] = mapped_column(Text)
+    license_no: Mapped[str] = mapped_column(String(120))
+    status: Mapped[VerificationStatus] = mapped_column(
+        enum_type(VerificationStatus, "doctor_verification_status"),
+        default=VerificationStatus.PENDING,
+        server_default="pending",
+    )
+    experience_years: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    fee: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0, server_default="0")
+    consultation_types: Mapped[list[str]] = mapped_column(
+        ARRAY(String(16)), default=list, server_default=text("'{}'")
+    )
+    city: Mapped[str | None] = mapped_column(String(120))
+    clinic: Mapped[str | None] = mapped_column(String(200))
+    bio: Mapped[str | None] = mapped_column(Text)
+    rating_avg: Mapped[Decimal] = mapped_column(Numeric(3, 2), default=0, server_default="0")
+    rating_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    user: Mapped[User] = relationship(back_populates="doctor_profile")

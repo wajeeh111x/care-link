@@ -2,7 +2,9 @@
 
 Planning baseline: December 3, 2026. Sprint: **December 4-17, 2026 inclusive**,
 14 calendar days in Asia/Karachi. Target deployment: **December 17, 2026**.
-December 3 is planning, not an extra sprint day. Continue the existing repository
+December 3 completed foundations is now recorded as project Day 01; December 4 is
+project Day 02 per the user. The daily table retains its original sprint-day numbering
+(Dec 4-17), distinct from project day labels; the Dec 17 target is unchanged. Continue the existing repository
 from Phase 1.4; retain completed backend/frontend/database infrastructure.
 This replaces the proposed 6-8 week schedule, not the product's safety requirements.
 One developer is the planning assumption; supervisor availability and daily hours
@@ -28,9 +30,9 @@ any functional reduction. Safety requirements below cannot be traded for schedul
 
 - Supervisor-selected destinations: FastAPI on **Render**, Astro on **Vercel**.
 - Managed PostgreSQL is authoritative; managed Qdrant is a rebuildable index.
-  Provider/account/region/version/quotas remain to be verified, not provisioned here.
-- Keep PostgreSQL 16 development/test parity unless a version change is explicitly
-  agreed. Separate development and test databases, restricted roles, TLS in cloud.
+  Neon PostgreSQL 18 and Qdrant Cloud are provisioned with live connectivity verified;
+  free-tier quotas, retention and deployment-region compatibility still need review.
+- Use confirmed Neon PostgreSQL 18 development/test parity. Separate development and test databases, restricted roles, TLS in cloud.
 - Replace the local-only Node deployment adapter with a supported Vercel Astro SSR
   adapter when deployment work is authorized; prove production output on Day 2.
   Remain Astro-only. Resolve Astro version/security conflict before public exposure.
@@ -95,7 +97,7 @@ is planned, not already completed. Owner: developer unless supervisor is specifi
 
 | ID | Blocker / evidence | Owner and deadline | Closure evidence / contingency |
 | --- | --- | --- | --- |
-| B1 | Phase 1.4: no detected PostgreSQL16/service or configured DB URLs; two integration tests skipped | Developer + credential owner, Day 1 | Separate DB connectivity, migration and integration logs; no SQLite substitution |
+| B1 | Closed: live Neon development/test connectivity and Phase 2.1 migration verified Dec 4 | Developer | Separate DB tests and TLS/revision checks recorded in PHASE_2_1_REPORT.md |
 | B2 | Last Astro audit: 6 findings (1 critical, 4 high, 1 low); required fixes beyond explicit Astro5 constraint | Developer + supervisor, decision Day 1, fix Day 2 | Approve supported Astro-only version/adapter upgrade and retest/audit; otherwise public deploy remains blocked |
 | B3 | Vercel Hobby limited to personal/non-commercial use; supervisor/internship context does not establish eligibility | Supervisor/account owner, Day 1 | Written account/use eligibility and zero-cost plan confirmation; no assumption that synthetic demo means personal use; if ineligible, escalate target/budget conflict, do not buy Pro |
 | B4 | Render free compute has sleep/resource/ephemeral-disk limits; free PG expires 30 days after creation | Developer/account owner, Day 1 | Confirm free account quotas, cold-start/SSE/embedding fit, retention and backup plan; select eligible non-expiring managed PG if required; never auto-upgrade |
@@ -162,3 +164,13 @@ Days 13-14: verify backend secret isolation, configured free model capabilities 
 live synthetic SSE on Render/Vercel. Failure to verify Groq capabilities keeps B7 open.
 No Ollama integration is scheduled in or after this sprint; later providers need a
 separate scope decision. See ADR 0006 for the contract and acceptance tests.
+
+## Day 02 checkpoint: Phase 2.2 (December 4)
+
+User-authorized registration/password security subset implemented ahead of the
+original daily table: patient/doctor only, Argon2id, validated normalized emails,
+atomic profile creation, pending doctors and duplicate-race/rollback/privacy tests.
+No login/JWT, frontend auth or public admin registration. Database schema remains
+0001_users_profiles. See PHASE_2_2_REPORT.md for verification. Dec 17 target unchanged;
+remaining identity controls, rate limits, email ownership and all release gates
+are still required. Completion of this subset does not complete sprint Day 3.

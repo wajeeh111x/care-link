@@ -15,11 +15,26 @@ class Settings(BaseSettings):
         env_file=ROOT_DIR / ".env",
         env_file_encoding="utf-8",
         extra="ignore",
+        hide_input_in_errors=True,
     )
 
     # PostgreSQL configuration
     database_url: SecretStr = SecretStr("")
     test_database_url: SecretStr = SecretStr("")
+
+    jwt_secret_key: SecretStr = SecretStr("")
+    jwt_issuer: str = Field(default="carelink-api", min_length=1)
+    jwt_audience: str = Field(default="carelink-web", min_length=1)
+
+    @field_validator("jwt_secret_key")
+    @classmethod
+    def validate_jwt_key(cls, value: SecretStr) -> SecretStr:
+        key = value.get_secret_value()
+        if key and (len(key.encode("utf-8")) < 32 or key != key.strip()):
+            raise ValueError(
+                "JWT key must contain at least 32 bytes without surrounding whitespace"
+            )
+        return value
 
     # Qdrant Cloud configuration
     qdrant_url: str = ""

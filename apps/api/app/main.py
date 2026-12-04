@@ -6,9 +6,12 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import Settings
+from app.core.login_limits import LoginLimiter
 from app.db.session import build_engine, session_factory
+from app.routers.auth import router as auth_router
 from app.routers.health import router as health_router
 from app.routers.readiness import router as readiness_router
+from app.routers.registration import router as registration_router
 from app.routers.vector_health import router as vector_router
 from app.services.vector_store import build_qdrant_client
 
@@ -53,12 +56,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
 
     # CORS configuration
+    application.state.settings = settings
+    application.state.login_limiter = LoginLimiter()
     application.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
-        allow_credentials=False,
-        allow_methods=["GET"],
-        allow_headers=["Accept", "Content-Type"],
+        allow_credentials=True,
+        allow_methods=["GET", "POST"],
+        allow_headers=["Accept", "Content-Type", "Authorization"],
     )
 
     # API routes
@@ -67,5 +72,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(readiness_router, prefix="/api/v1")
 
     application.include_router(vector_router, prefix="/api/v1")
+    application.include_router(registration_router, prefix="/api/v1")
+    application.include_router(auth_router, prefix="/api/v1")
 
     return application
