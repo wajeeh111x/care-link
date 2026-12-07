@@ -1,0 +1,23 @@
+---
+import BaseLayout from "./BaseLayout.astro";
+import Icon from "../components/Icon.astro";
+interface Props { title:string; role:"patient"|"doctor"|"admin"; }
+const {title,role}=Astro.props;
+const destination=role==="patient"?"/patient/doctors":role==="doctor"?"/doctor/profile":"/admin/doctors";
+const label=role==="patient"?"Find a specialist":role==="doctor"?"Professional profile":"Doctor verification";
+---
+<BaseLayout title={title+" | CareLink"}>
+<div class="workspace">
+  <aside class="workspace-sidebar">
+    <a class="brand" href="/"><Icon/> CareLink<span class="brand-dot"></span></a>
+    <p class="eyebrow">YOUR WORKSPACE</p>
+    <nav aria-label="Workspace"><a href={`/${role}/dashboard`}><Icon name="grid"/> Overview</a><a class:list={[{selected:Astro.url.pathname===destination}]} href={destination}><Icon name="shield"/>{label}</a></nav>
+    <div class="sidebar-note"><span class="badge">Development preview</span><p>Connected care starts with a clearer picture.</p><small>Synthetic data only</small></div>
+  </aside>
+  <div class="workspace-body">
+    <header class="workspace-top"><span>Workspace <span class="muted"> / {title}</span></span><a href={`/${role}/dashboard`} class="badge">{role} account</a></header>
+    <main id="main" class="workspace-content"><p class="eyebrow">CARELINK / {role}</p><h1>{title}</h1><slot/><p class="muted"><a href="/login">Sign in to your account</a></p></main>
+    <footer class="workspace-footer">CareLink · Thoughtfully connected care <a href="/">Back to home</a></footer>
+  </div>
+</div>
+</BaseLayout>

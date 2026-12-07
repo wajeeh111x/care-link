@@ -8,7 +8,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import Settings
 from app.core.login_limits import LoginLimiter
 from app.db.session import build_engine, session_factory
+from app.routers.admin_doctors import router as admin_doctors_router
 from app.routers.auth import router as auth_router
+from app.routers.doctors import router as doctors_router
 from app.routers.health import router as health_router
 from app.routers.readiness import router as readiness_router
 from app.routers.registration import router as registration_router
@@ -62,7 +64,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_credentials=True,
-        allow_methods=["GET", "POST"],
+        allow_methods=["GET", "POST", "PATCH"],
         allow_headers=["Accept", "Content-Type", "Authorization"],
     )
 
@@ -74,5 +76,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(vector_router, prefix="/api/v1")
     application.include_router(registration_router, prefix="/api/v1")
     application.include_router(auth_router, prefix="/api/v1")
+    application.include_router(doctors_router, prefix="/api/v1")
+    application.include_router(admin_doctors_router, prefix="/api/v1")
 
     return application

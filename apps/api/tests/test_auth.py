@@ -11,6 +11,7 @@ from sqlalchemy import delete, update
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
+from app.core.cookies import REFRESH_COOKIE_MAX_AGE, REFRESH_COOKIE_NAME
 from app.core.login_limits import LoginLimiter
 from app.core.tokens import AuthConfigurationError, create_access_token, decode_access_token
 from app.db.session import get_session
@@ -274,3 +275,36 @@ def test_ip_limiter_cors_and_private_invalid_json(auth_settings):
                 },
             )
             assert response.status_code == expected
+
+
+@pytest.mark.integration
+def test_login_refresh_logout_api_contract(auth_client):
+    email, _ = register(auth_client)
+    login_response = auth_client.post(
+        "/api/v1/auth/login", json={"email": email, "password": PASSWORD}
+    )
+    assert login_response.status_code == 200
+    cookie = login_response.cookies.get(REFRESH_COOKIE_NAME)
+    assert cookie
+    set_cookie = login_response.headers["set-cookie"]
+    assert f"Max-Age={REFRESH_COOKIE_MAX_AGE}" in set_cookie
+    assert "HttpOnly" in set_cookie and "SameSite=none" in set_cookie and "Secure" in set_cookie
+
+    refresh_response = auth_client.post("/api/v1/auth/refresh")
+    assert refresh_response.status_code == 200
+    assert refresh_response.json()["expires_in"] == 900
+    assert refresh_response.cookies.get(REFRESH_COOKIE_NAME) != cookie
+
+    logout_response = auth_client.post("/api/v1/auth/logout")
+    assert logout_response.status_code == 204
+    assert "Max-Age=0" in logout_response.headers["set-cookie"]
+    assert auth_client.post("/api/v1/auth/refresh").status_code == 401
+
+
+def test_auth_post_requires_trusted_origin(auth_settings):
+    app = create_app(auth_settings)
+    with TestClient(app, base_url="https://testserver") as client:
+        for path in ("/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/logout"):
+            response = client.post(path, json={})
+            assert response.status_code == 403
+            assert response.json() == {"detail": "Untrusted request origin"}

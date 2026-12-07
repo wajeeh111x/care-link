@@ -11,6 +11,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     Enum,
+    ForeignKey,
     ForeignKeyConstraint,
     Index,
     Integer,
@@ -36,6 +37,11 @@ class UserRole(StrEnum):
 class VerificationStatus(StrEnum):
     PENDING = "pending"
     VERIFIED = "verified"
+    REJECTED = "rejected"
+
+
+class VerificationDecision(StrEnum):
+    APPROVED = "approved"
     REJECTED = "rejected"
 
 
@@ -129,10 +135,20 @@ class DoctorProfile(Base):
             name="ck_doctor_consultation_types",
         ),
         Index("ix_doctor_status_city", "status", "city"),
+        Index(
+            "ix_doctor_discovery_filters",
+            "status",
+            "specialization",
+            "city",
+            "gender",
+            "fee",
+            "experience_years",
+        ),
     )
     user_id: Mapped[UUID] = mapped_column(primary_key=True)
     user_role: Mapped[str] = mapped_column(String(7), default="doctor", server_default="doctor")
     full_name: Mapped[str] = mapped_column(String(200))
+    specialization: Mapped[str | None] = mapped_column(String(160))
     gender: Mapped[str | None] = mapped_column(String(40))
     photo_url: Mapped[str | None] = mapped_column(Text)
     qualifications: Mapped[str | None] = mapped_column(Text)
@@ -153,3 +169,23 @@ class DoctorProfile(Base):
     rating_avg: Mapped[Decimal] = mapped_column(Numeric(3, 2), default=0, server_default="0")
     rating_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     user: Mapped[User] = relationship(back_populates="doctor_profile")
+
+
+class DoctorVerificationDecision(Base):
+    __tablename__ = "doctor_verification_decisions"
+    __table_args__ = (
+        Index("ix_verification_decisions_admin", "admin_id"),
+        Index("ix_verification_decisions_doctor", "doctor_id"),
+    )
+    id: Mapped[UUID] = mapped_column(
+        primary_key=True, default=uuid4, server_default=text("gen_random_uuid()")
+    )
+    doctor_id: Mapped[UUID] = mapped_column(
+        ForeignKey("doctor_profiles.user_id", ondelete="CASCADE")
+    )
+    admin_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    decision: Mapped[VerificationDecision] = mapped_column(
+        enum_type(VerificationDecision, "verification_decision")
+    )
+    reason: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

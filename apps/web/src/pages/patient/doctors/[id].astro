@@ -1,0 +1,5 @@
+---
+import WorkspaceLayout from "../../../layouts/WorkspaceLayout.astro";
+const { id } = Astro.params;
+---
+<WorkspaceLayout title="Doctor details" role="patient"><a href="/patient/doctors">← Doctor directory</a><p id="status" role="status">Loading…</p><article id="profile" data-doctor-id={id} hidden></article><script src="../../../scripts/patient-doctor-detail.ts"></script></WorkspaceLayout>

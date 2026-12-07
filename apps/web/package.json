@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "astro dev --host 127.0.0.1",
     "build": "astro build",
-    "start": "node dist/server/entry.mjs",
+    "start": "node scripts/start-server.mjs",
     "check": "astro check",
     "lint": "eslint .",
     "test": "vitest run"

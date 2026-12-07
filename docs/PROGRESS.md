@@ -1,5 +1,21 @@
 # CareLink progress
 
+## Phase 3.7 — Final Day 03 verification (2026-12-08)
+
+Frontend checks passed (9 tests); Ruff, formatting, pip check and Alembic drift check passed. Neon test connectivity passes DNS, TCP 5432, TLS 1.3 and SELECT 1. Full backend regression against `carelink_test`: **149 passed, 18 warnings** in 560.46 seconds. The integration marker is registered in `apps/api/pyproject.toml`. The earlier 155 figure counted collection-output lines rather than test nodes; pytest collection confirms 149 tests. The warnings are the existing Starlette/httpx TestClient deprecation and related upstream warnings.
+
+## UI rendering redesign — 2026-12-07 verification
+
+- Consolidated shared dark tokens and Tailwind in premium.css; removed conflicting page-global light/legacy styles. BaseLayout and WorkspaceLayout now supply consistent page structure and viewport metadata.
+- Rebuilt homepage; restyled login/registration without replacing their authentication handlers. All three role dashboard routes still import the single components/Dashboard.astro.
+- Added shared SVG icons, responsive feature workspaces, doctor form completion/cancel controls, safe API-text escaping, admin table pagination and professional-details/decision dialog.
+- Replaced eager WebGL component with lazy atom/electrons, DNA, cross, molecular network and particles. Capped DPR at 1.5, paused offscreen/hidden rendering, retained reduced-motion/fallback paths and resource disposal.
+- Confirmed risks corrected: CSS cascade conflicts, missing feature-page metadata, hidden mobile navigation, unbounded API waits and uncaught admin decision failures. The original intermittent white-screen report was not reproduced; no claim that every historical cause is known.
+- Automated: npm run check (0 errors/warnings), lint, test (9 passed), build all passed. No backend changes in this redesign. Three.js lazy chunk is 531.59 kB versus previous 584.08 kB; size warning remains.
+- Browser: dev homepage/auth/discovery/detail and signed-out protected routes inspected. All ten routes checked at 1280x720 and 390x844 with dark backgrounds and no horizontal overflow. Desktop screenshots captured at 1440x900; visible WebGL observed on homepage/auth. Public discovery returned API data. Screenshots were displayed in the chat.
+- Limits: protected dashboards, doctor save and admin decisions were not retested in an authenticated session. Production preview port timed out despite reporting listening. Full acceptance remains pending those checks; automated success is not full visual/functional verification.
+- Manual remaining checks: sign in separately as synthetic patient, doctor and admin; hard reload each role route at 1440x900, 1280x720 and 390x844; save/cancel doctor edits; approve/reject a disposable pending synthetic doctor with reason; verify logout/session expiry and browser console. Repeat on production preview after local connectivity is restored.
+
 Last updated: 2026-12-04 (Asia/Karachi).
 
 ## Current status
@@ -266,16 +282,80 @@ and failure paths alongside implementation.
 - Alembic revision: 67f8c623a05f (head).
 - Development cost: $0.
 
+### Phase 3.1 hardening (December 6, 2026)
+- Refresh cookie Max-Age and database expiry derive from one 7-day constant.
+- Cross-tab refresh rotation uses a short-lived local lock and BroadcastChannel.
+- API-level login, refresh, logout, CSRF-origin, cookie and inactive-user tests added.
+- Render/Vercel production cookies use Secure + SameSite=None; Origin checks remain mandatory for POST auth routes.
+- Neon hostname resolution was temporarily unavailable, then recovered without URL changes: DNS alias resolution, TCP 5432 and credential-safe `SELECT 1` passed.
+- Browser Web Locks now serialize refresh rotation where supported; BroadcastChannel/local-lock coordination remains the fallback.
+- Development cookies use `SameSite=Lax` because local HTTP cannot use `Secure`, and Lax is compatible with localhost navigation. Production uses `SameSite=None; Secure` for cross-site Vercel/Render requests.
+- `SameSite=None` remains subject to browser third-party-cookie policy. A same-origin Vercel proxy is the preferred deployment fallback; it is not implemented yet. Origin validation remains required for CSRF protection.
+
+### Verification
+- Full backend suite: **123 passed, 1 existing Starlette/httpx warning** (410.20s).
+- Neon integration tests passed after DNS recovery; refresh cookie `Max-Age=604800` matched the database seven-day expiry in API tests.
+- Ruff lint and format checks passed. Frontend tests, Astro diagnostics and production build remain to be rerun after the browser-lock change.
+
 ### Outstanding
-- Align refresh cookie expiration with database expiration.
-- Additional API-level authentication security tests.
-- Cross-tab refresh coordination.
-- Production cookie and deployment configuration.
+- Validate cookie behavior on actual Vercel and Render deployed origins.
+- Shared rate limiting remains required if Render uses multiple workers.
 - Existing Astro dependency security advisories.
 - Three.js bundle size optimization.
 - Starlette TestClient deprecation warning.
 
 ### Status
-Day 02 implementation complete.
-Local verification successful.
-Production security verification pending.
+Phase 3.1 authentication hardening implemented locally. Production-origin cookie and deployment verification remain pending.
+
+## Phase 3.2 doctor profile management (December 7, 2026)
+
+- Added authenticated `GET /api/v1/doctors/me` and `PATCH /api/v1/doctors/me`.
+- Pending doctors can manage only their own editable profile fields; verification
+  status, role, user ID, license, ratings and other protected fields are read-only.
+- Added nullable `doctor_profiles.specialization` through additive Alembic revision
+  `8e3f1a7b2c4d`; migration upgrade and metadata parity were verified in an isolated
+  schema on `carelink_test`.
+- Validation rejects unknown/protected fields, negative values, duplicate or invalid
+  consultation types and overlong profile values. No admin verification or discovery
+  behavior was added.
+
+Verification: Ruff passed; 26 affected model/profile integration tests passed with
+one existing Starlette/httpx warning. Existing register.astro and Untitled-1.ipynb
+were left untouched.
+
+## Phase 3.3 admin doctor verification (December 7, 2026)
+
+- Added admin-only `GET /api/v1/admin/doctors` with status filtering and bounded
+  pagination, `GET /api/v1/admin/doctors/{id}`, and verify/reject decision endpoints.
+- Verification decisions lock the doctor row, allow only pending-to-verified or
+  pending-to-rejected transitions, require a rejection reason, and write an audit
+  record containing doctor ID, admin ID, decision, reason and timestamp.
+- Added additive migration `9b7c4d2e1f00` for the audit table. Revisions through
+  `9b7c4d2e1f00` were applied successfully over TLS to both `carelink_test` and
+  `carelink_dev` after database-name guards.
+- Added `scripts/create_synthetic_admin.py`, which prompts interactively and never
+  hardcodes or prints a password. It is local-only; public admin registration remains
+  unavailable.
+
+Verification: admin verification integration tests **4 passed**; previous Phase 3.2
+model/profile tests remain passing. Ruff lint and formatting passed. Admin verification,
+public discovery and doctor profile verification-policy workflows remain separate future
+features; protected profile fields cannot alter verification status.
+
+## Phase 3.4/3.5 doctor discovery (December 7, 2026)
+
+- Added public `GET /api/v1/doctors` and `GET /api/v1/doctors/{id}`.
+- Queries join active doctor accounts and expose only verified profiles. Pending,
+  rejected and inactive doctors return no directory result or a generic 404 profile.
+- Added case-insensitive name search, specialization/city/gender filters, fee range,
+  minimum experience, consultation-type filtering, deterministic name/UUID sorting and
+  bounded pagination. Public schemas exclude license numbers and user account data.
+- Added discovery index migration `a1c2d3e4f500`; it was applied over TLS to both
+  `carelink_test` and `carelink_dev` after database-name guards.
+
+Verification: discovery integration tests **8 passed**; Ruff lint and formatting passed.
+The existing `/doctors/me` and PATCH routes remain unchanged. Frontend discovery and
+booking are not implemented yet.
+## Phase 3.6 — Doctor management and discovery frontend (verified)
+
+Added Astro doctor profile, admin verification and patient discovery/detail routes with dashboard navigation, API integration, loading/error/empty states and discovery query tests. Verification: `npm run check` (0 errors/warnings), `npm run lint`, `npm run test` (7 passed), and `npm run build` passed. The existing Three.js bundle-size warning remains. Appointment booking remains out of scope.

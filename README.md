@@ -1,5 +1,11 @@
 # CareLink
 
+## Day 03 status (2026-12-08)
+
+Phase 3.7 verification is documented in [DAY_03_REPORT.md](docs/DAY_03_REPORT.md). The Astro frontend uses the premium shared design system, responsive workspace layout, typed doctor workflows and lazy interactive Three.js scenes. Frontend checks pass; backend release verification remains gated by Neon connectivity.
+
+Day 03 backend regression is now complete: **149 passed, 18 warnings** in 560.46 seconds against `carelink_test`. The `integration` marker is registered in `apps/api/pyproject.toml`. Warnings are the existing Starlette/httpx TestClient deprecation and related upstream warnings; no warnings were suppressed.
+
 AI-assisted doctor and patient platform, currently at Phase 2.2 patient/doctor registration and password security.
 The FastAPI backend provides configuration, development CORS, health and API docs.
 The Astro-only frontend includes a responsive landing page and health indicator. This is not a clinical product.

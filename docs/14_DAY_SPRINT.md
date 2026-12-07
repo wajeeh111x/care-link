@@ -174,3 +174,17 @@ No login/JWT, frontend auth or public admin registration. Database schema remain
 0001_users_profiles. See PHASE_2_2_REPORT.md for verification. Dec 17 target unchanged;
 remaining identity controls, rate limits, email ownership and all release gates
 are still required. Completion of this subset does not complete sprint Day 3.
+
+## Day 03 checkpoint: Phase 3.7 (December 8)
+
+Premium frontend redesign, doctor management/discovery UI and interactive Three.js
+scenes were verified manually and through the frontend check/lint/test/build suite.
+Backend models, ownership/RBAC, verification audit records and public visibility
+tests remain covered by the existing API suite. Day 03 report: DAY_03_REPORT.md.
+Neon connectivity and deployment eligibility remain release blockers.
+
+Backend regression was subsequently completed on Day 03: 149 tests passed with 18
+warnings in 560.46 seconds against `carelink_test`. The earlier 155 count was a
+collection-output line count; actual pytest nodes are 149. The active pytest marker
+configuration is `apps/api/pyproject.toml`. Starlette/httpx TestClient deprecation
+warnings are documented maintenance work and were not suppressed.

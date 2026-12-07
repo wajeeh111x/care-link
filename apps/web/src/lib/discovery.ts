@@ -1,0 +1,2 @@
+export interface DoctorFilters { q?: string; specialization?: string; city?: string; gender?: string; min_fee?: string; max_fee?: string; min_experience?: string; consultation_type?: string }
+export function buildDoctorQuery(filters: DoctorFilters, page = 1, pageSize = 12): string { const params = new URLSearchParams(); Object.entries(filters).forEach(([key, value]) => { if (value) params.set(key, value); }); params.set("page", String(Math.max(1, page))); params.set("page_size", String(Math.min(50, Math.max(1, pageSize)))); return params.toString(); }

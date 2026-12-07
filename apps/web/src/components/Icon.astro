@@ -1,0 +1,6 @@
+---
+interface Props { name?: string; }
+const {name = "cross"} = Astro.props;
+const paths: Record<string,string> = {cross:"M9 3h6v6h6v6h-6v6H9v-6H3V9h6Z",arrow:"M5 12h14m-6-6 6 6-6 6",grid:"M3 3h7v7H3Zm11 0h7v7h-7ZM3 14h7v7H3Zm11 0h7v7h-7Z",shield:"M12 3 3 7v5c0 5 9 9 9 9s9-4 9-9V7Zm-4 9 3 3 5-6",menu:"M4 6h16M4 12h16M4 18h16"};
+---
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={paths[name] ?? paths.cross}/></svg>

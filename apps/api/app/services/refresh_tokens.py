@@ -39,7 +39,7 @@ def create_refresh_session(
             family_id=uuid4(),
             token_hash=hash_refresh_token(token),
             created_at=now,
-            expires_at=now + timedelta(days=REFRESH_TOKEN_DAYS),
+            expires_at=now + timedelta(seconds=REFRESH_TOKEN_SECONDS),
         )
     )
 

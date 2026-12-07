@@ -1,0 +1,10 @@
+import { profilePayload } from "../lib/profile-payload";
+import { apiRequest } from "../lib/auth";
+type Profile=Record<string,unknown>&{status:string;consultation_types:string[]};
+const form=document.querySelector<HTMLFormElement>("#profile")!,status=document.querySelector<HTMLElement>("#status")!,verification=document.querySelector<HTMLElement>("#verification")!,completion=document.querySelector<HTMLElement>("#completion")!;
+let saved:Profile;
+function populate(p:Profile){Object.entries(p).forEach(([key,value])=>{const el=form.elements.namedItem(key);if(el instanceof HTMLSelectElement&&key==="consultation_types"){Array.from(el.options).forEach(o=>o.selected=p.consultation_types.includes(o.value));}else if(el instanceof HTMLInputElement||el instanceof HTMLTextAreaElement||el instanceof HTMLSelectElement){el.value=String(value??"");}});verification.textContent=p.status;
+const fields=["full_name","specialization","qualifications","city","gender","clinic","bio"];const filled=fields.filter(k=>typeof p[k]==="string"&&String(p[k]).trim()).length;completion.textContent=`${Math.round(filled/fields.length*100)}% profile details complete`;}
+async function load(){try{saved=await apiRequest<Profile>("/doctors/me");populate(saved);form.hidden=false;status.textContent="Your professional information is private until verified.";}catch(e){status.textContent=e instanceof Error?e.message:"Unable to load profile. Please sign in again.";}}
+document.querySelector("#cancel-profile")!.addEventListener("click",()=>{if(saved)populate(saved);status.textContent="Unsaved changes discarded.";});
+form.addEventListener("submit",async e=>{e.preventDefault();const button=form.querySelector<HTMLButtonElement>('button[type="submit"]')!;button.disabled=true;status.textContent="Saving profile…";try{saved=await apiRequest<Profile>("/doctors/me",{method:"PATCH",body:JSON.stringify(profilePayload(new FormData(form)))});populate(saved);status.textContent="Profile saved successfully.";}catch(e){status.textContent=e instanceof Error?e.message:"Unable to save profile";}finally{button.disabled=false;}});void load();
