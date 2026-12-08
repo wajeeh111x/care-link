@@ -1,0 +1,172 @@
+import { appointmentActions, listAppointments, transition, type Appointment, type AppointmentAction } from '../lib/appointments';
+import { calendarHours, moveCalendarDate, monthGridDates, weekDates, type CalendarView } from '../lib/calendar';
+const calendar = document.querySelector<HTMLElement>('#calendar')!;
+const agenda = document.querySelector<HTMLElement>('#agenda')!;
+const feedback = document.querySelector<HTMLElement>('#feedback')!;
+const title = document.querySelector<HTMLElement>('#calendar-title')!;
+const viewSelect = document.querySelector<HTMLSelectElement>('#calendar-view')!;
+const dialog = document.querySelector<HTMLDialogElement>('#appointment-dialog')!;
+const detail = document.querySelector<HTMLElement>('#appointment-detail')!;
+const actions = document.querySelector<HTMLElement>('#appointment-actions')!;
+let cursor = new Date();
+let appointments: Appointment[] = [];
+
+const localKey = (date: Date): string => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+const atLocalNoon = (key: string): Date => new Date(`${key}T12:00:00`);
+const formatTime = (value: string): string => new Intl.DateTimeFormat(undefined, {
+  hour: 'numeric', minute: '2-digit', timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+}).format(new Date(value));
+const formatDate = (date: Date, options: Intl.DateTimeFormatOptions = { weekday: 'short', month: 'short', day: 'numeric' }): string =>
+  new Intl.DateTimeFormat(undefined, { ...options, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }).format(date);
+const inDay = (appointment: Appointment, key: string): boolean => localKey(new Date(appointment.start_at)) === key;
+
+function viewRange(): { start: Date; end: Date } {
+  const view = viewSelect.value as CalendarView;
+  if (view === 'month') return { start: new Date(cursor.getFullYear(), cursor.getMonth(), 1, 0), end: new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0, 23, 59, 59, 999) };
+  if (view === 'week') {
+    const start = weekDates(cursor)[0];
+    start.setHours(0, 0, 0, 0);
+    const end = new Date(start);
+    end.setDate(end.getDate() + 6);
+    end.setHours(23, 59, 59, 999);
+    return { start, end };
+  }
+  const start = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate(), 0);
+  const end = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate(), 23, 59, 59);
+  return { start, end };
+}
+
+function visibleAppointments(): Appointment[] {
+  const { start, end } = viewRange();
+  return appointments.filter((item) => {
+    const date = new Date(item.start_at);
+    return date >= start && date <= end;
+  }).sort((a, b) => a.start_at.localeCompare(b.start_at));
+}
+
+function eventButton(item: Appointment, compact = false): string {
+  return `<button type="button" class="appointment-event status-${item.status}${compact ? ' compact' : ''}" data-appointment="${item.id}" aria-label="${formatTime(item.start_at)} appointment, ${item.status}"><time>${formatTime(item.start_at)}</time><span>${item.status.replace('_', ' ')}</span><small>${item.consultation_type}</small></button>`;
+}
+
+function paintMonth(): void {
+  const month = cursor.getMonth();
+  const labels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const cells = monthGridDates(cursor).map((date) => {
+    const key = localKey(date);
+    const outside = date.getMonth() !== month;
+    const events = appointments.filter((item) => inDay(item, key));
+    return `<section class="month-cell${outside ? ' outside-month' : ''}${key === localKey(cursor) ? ' selected-day' : ''}"><button class="calendar-date" type="button" data-date="${key}" aria-label="Show appointments for ${formatDate(date)}">${date.getDate()}</button><div class="month-events">${events.slice(0, 3).map((item) => eventButton(item, true)).join('')}${events.length > 3 ? `<small>+${events.length - 3} more</small>` : ''}</div></section>`;
+  }).join('');
+  calendar.innerHTML = `<div class="month-grid">${labels.map((label) => `<div class="weekday-label">${label}</div>`).join('')}${cells}</div>`;
+  title.textContent = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }).format(cursor);
+}
+
+function paintTimeline(days: Date[]): void {
+  const columns = days.map((date) => {
+    const key = localKey(date);
+    const dayEvents = appointments.filter((item) => inDay(item, key));
+    const events = dayEvents.map((item) => {
+      const start = new Date(item.start_at);
+      const minutes = start.getHours() * 60 + start.getMinutes();
+      const duration = Math.max(30, (new Date(item.end_at).getTime() - start.getTime()) / 60_000);
+      const top = (minutes / 60) * 48;
+      const height = Math.max(42, duration * 0.8);
+      return `<div class="timeline-event" style="top:${top}px;height:${height}px">${eventButton(item)}</div>`;
+    }).join('');
+    return `<section class="timeline-day"><button class="timeline-day-heading" type="button" data-date="${key}">${formatDate(date)}</button><div class="timeline-track">${calendarHours().map((hour) => `<div class="hour-line">${days.length === 1 ? `<span>${String(hour).padStart(2, '0')}:00</span>` : ''}</div>`).join('')}${events}</div></section>`;
+  }).join('');
+  calendar.innerHTML = `<div class="timeline-grid ${days.length === 1 ? 'single-day' : 'multi-day'}">${columns}</div>`;
+}
+
+function paint(): void {
+  const view = viewSelect.value as CalendarView;
+  if (view === 'month') paintMonth();
+  else if (view === 'week') {
+    const dates = weekDates(cursor);
+    title.textContent = `${formatDate(dates[0], { month: 'short', day: 'numeric' })} – ${formatDate(dates[6], { month: 'short', day: 'numeric', year: 'numeric' })}`;
+    paintTimeline(dates);
+  } else {
+    title.textContent = formatDate(cursor, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+    paintTimeline([cursor]);
+  }
+  const selected = visibleAppointments();
+  agenda.innerHTML = selected.length ? selected.map((item) => `<article class="agenda-item glass-panel"><button class="agenda-open" type="button" data-appointment="${item.id}"><time>${formatDate(new Date(item.start_at))} · ${formatTime(item.start_at)}</time><span class="status-pill status-${item.status}">${item.status.replace('_', ' ')}</span><span>${item.consultation_type}</span></button></article>`).join('') : '<p class="muted">No appointments in this period.</p>';
+}
+
+function openAppointment(item: Appointment): void {
+  detail.innerHTML = `<p class="eyebrow">APPOINTMENT DETAILS</p><h3>${formatDate(new Date(item.start_at), { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</h3><p>${formatTime(item.start_at)} – ${formatTime(item.end_at)} · ${Intl.DateTimeFormat().resolvedOptions().timeZone}</p><p>Status: <span class="status-pill status-${item.status}">${item.status.replace('_', ' ')}</span></p><p>Consultation: ${item.consultation_type}</p><p>Appointment reference: <code>${item.id}</code></p>`;
+  const permitted = appointmentActions(item);
+  actions.innerHTML = permitted.map((action) => `<button type="button" class="${action === 'cancel' ? 'btn-secondary' : 'btn-primary'}" data-action="${action}" data-id="${item.id}">${action.replace('-', ' ')}</button>`).join('');
+  dialog.showModal();
+}
+
+async function load(): Promise<void> {
+  feedback.textContent = 'Restoring your session and loading appointments…';
+  try {
+    const page = await listAppointments('?page_size=100');
+    appointments = page.items;
+    feedback.textContent = `${page.total} appointment${page.total === 1 ? '' : 's'} · ${Intl.DateTimeFormat().resolvedOptions().timeZone}`;
+    paint();
+  } catch (error) {
+    feedback.textContent = error instanceof Error ? error.message : 'Unable to load appointments.';
+  }
+}
+
+function movePeriod(direction: number): void {
+  const view = viewSelect.value as CalendarView;
+  cursor = moveCalendarDate(cursor, view, direction);
+  paint();
+}
+
+document.querySelector('#previous')?.addEventListener('click', () => movePeriod(-1));
+document.querySelector('#next')?.addEventListener('click', () => movePeriod(1));
+document.querySelector('#today')?.addEventListener('click', () => { cursor = new Date(); paint(); });
+viewSelect.addEventListener('change', paint);
+calendar.addEventListener('click', (event) => {
+  const target = event.target as HTMLElement;
+  const dateButton = target.closest<HTMLButtonElement>('[data-date]');
+  const appointmentButton = target.closest<HTMLButtonElement>('[data-appointment]');
+  if (appointmentButton) {
+    const item = appointments.find((appointment) => appointment.id === appointmentButton.dataset.appointment);
+    if (item) openAppointment(item);
+  } else if (dateButton?.dataset.date) {
+    cursor = atLocalNoon(dateButton.dataset.date);
+    viewSelect.value = 'day';
+    paint();
+  }
+});
+agenda.addEventListener('click', (event) => {
+  const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-appointment]');
+  const item = appointments.find((appointment) => appointment.id === button?.dataset.appointment);
+  if (item) openAppointment(item);
+});
+actions.addEventListener('click', async (event) => {
+  const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-action][data-id]');
+  if (!button) return;
+  const candidate = button.dataset.action;
+  const actionNames: AppointmentAction[] = ['confirm', 'start', 'complete', 'cancel', 'no-show'];
+  if (!candidate || !actionNames.includes(candidate as AppointmentAction)) return;
+  const action = candidate as AppointmentAction;
+  let reason: string | undefined;
+  if (action === 'cancel') {
+    reason = window.prompt('Reason for cancellation:')?.trim();
+    if (!reason) return;
+  }
+  if (!window.confirm(`Confirm ${action.replace('-', ' ')} for this appointment?`)) return;
+  button.disabled = true;
+  try {
+    await transition(button.dataset.id!, action, reason);
+    dialog.close();
+    await load();
+  } catch (error) {
+    feedback.textContent = error instanceof Error ? error.message : 'Appointment update failed.';
+    button.disabled = false;
+  }
+});
+
+void load();

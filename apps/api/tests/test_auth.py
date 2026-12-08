@@ -11,7 +11,7 @@ from sqlalchemy import delete, update
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
-from app.core.cookies import REFRESH_COOKIE_MAX_AGE, REFRESH_COOKIE_NAME
+from app.core.cookies import REFRESH_COOKIE_MAX_AGE, REFRESH_COOKIE_NAME, set_refresh_cookie
 from app.core.login_limits import LoginLimiter
 from app.core.tokens import AuthConfigurationError, create_access_token, decode_access_token
 from app.db.session import get_session
@@ -308,3 +308,18 @@ def test_auth_post_requires_trusted_origin(auth_settings):
             response = client.post(path, json={})
             assert response.status_code == 403
             assert response.json() == {"detail": "Untrusted request origin"}
+
+
+def test_development_refresh_cookie_is_host_only_and_sent_on_local_http():
+    from fastapi import Response
+
+    response = Response()
+    set_refresh_cookie(response, "synthetic-refresh-cookie", secure=False)
+
+    cookie = response.headers["set-cookie"]
+    assert "Path=/api/v1/auth" in cookie
+    assert f"Max-Age={REFRESH_COOKIE_MAX_AGE}" in cookie
+    assert "HttpOnly" in cookie
+    assert "SameSite=lax" in cookie
+    assert "Secure" not in cookie
+    assert "Domain=" not in cookie

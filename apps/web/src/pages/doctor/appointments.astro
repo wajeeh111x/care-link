@@ -1,0 +1,26 @@
+---
+import WorkspaceLayout from '../../layouts/WorkspaceLayout.astro';
+---
+
+<WorkspaceLayout title="Appointments" role="doctor">
+  <section class="glass-panel p-5 appointment-workspace">
+    <div class="calendar-toolbar">
+      <div><p class="eyebrow">YOUR SCHEDULE</p><h2 id="calendar-title">Consultation calendar</h2></div>
+      <div class="calendar-controls" aria-label="Calendar controls">
+        <button id="previous" class="btn-secondary" type="button" aria-label="Previous period">←</button>
+        <button id="today" class="btn-secondary" type="button">Today</button>
+        <button id="next" class="btn-secondary" type="button" aria-label="Next period">→</button>
+        <label class="calendar-view-label" for="calendar-view">View</label>
+        <select id="calendar-view" aria-label="Calendar view"><option value="month">Month</option><option value="week">Week</option><option value="day">Day</option></select>
+      </div>
+    </div>
+    <p id="feedback" class="muted" role="status" aria-live="polite">Restoring your session and loading appointments…</p>
+    <div id="calendar" class="calendar-surface" aria-label="Doctor appointment calendar"></div>
+    <section class="calendar-agenda" aria-labelledby="agenda-title"><h3 id="agenda-title">Appointments in view</h3><div id="agenda" class="grid gap-3"></div></section>
+  </section>
+  <dialog id="appointment-dialog" class="appointment-dialog">
+    <form method="dialog"><button class="dialog-close btn-secondary" aria-label="Close details">×</button></form>
+    <div id="appointment-detail"></div><div id="appointment-actions" class="actions"></div>
+  </dialog>
+</WorkspaceLayout>
+<script src="../../scripts/doctor-appointments.ts"></script>

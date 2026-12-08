@@ -1,14 +1,24 @@
 # CareLink
 
-## Day 03 status (2026-12-08)
+## Day 04 status (2026-12-09)
 
-Phase 3.7 verification is documented in [DAY_03_REPORT.md](docs/DAY_03_REPORT.md). The Astro frontend uses the premium shared design system, responsive workspace layout, typed doctor workflows and lazy interactive Three.js scenes. Frontend checks pass; backend release verification remains gated by Neon connectivity.
+Phases 4.1-4.7 add PostgreSQL appointment and availability models, APIs, concurrency
+protection, lifecycle audit history, and Astro booking/calendar workflows. Details
+and release gates are in [DAY_04_REPORT.md](docs/DAY_04_REPORT.md). User-reported
+manual regression: 41 authentication tests and 34 appointment integration tests
+passed; the full backend regression was reported passing, but an aggregate total is
+not available in the recorded results. Frontend: **26 tests passed**. Migration
+`e7a8b9c0d123` is recorded as the Alembic head on development and test databases,
+with drift checks passing.
 
-Day 03 backend regression is now complete: **149 passed, 18 warnings** in 560.46 seconds against `carelink_test`. The `integration` marker is registered in `apps/api/pyproject.toml`. Warnings are the existing Starlette/httpx TestClient deprecation and related upstream warnings; no warnings were suppressed.
+Live authenticated browser acceptance, production cookie behavior, current test DB
+connectivity, and credential rotation remain unconfirmed. This is a synthetic-data
+development preview, not a clinically validated healthcare product.
 
-AI-assisted doctor and patient platform, currently at Phase 2.2 patient/doctor registration and password security.
-The FastAPI backend provides configuration, development CORS, health and API docs.
-The Astro-only frontend includes a responsive landing page and health indicator. This is not a clinical product.
+CareLink is an AI-assisted doctor and patient platform. The Astro-only frontend uses
+native Astro components, TypeScript, Tailwind and Three.js; the FastAPI backend uses
+SQLAlchemy, Alembic and PostgreSQL. Qdrant is configured for future retrieval work;
+AI, medical records and reports are not implemented yet.
 
 ## Development environment
 
@@ -27,8 +37,9 @@ git status --short
 Optional activation: `.\.venv\Scripts\Activate.ps1`. If local execution policy
 prevents activation, use the Python executable directly; no policy change is required.
 When configuration is needed, copy `.env.example` to `.env` only if `.env` does not
-already exist. APP_ENV, DATA_MODE and CORS_ORIGINS are consumed by the backend;
-other settings remain reserved for future work.
+already exists. APP_ENV, DATA_MODE, CORS_ORIGINS, database URLs, JWT configuration
+and Qdrant settings are consumed by the backend. Keep values in ignored local
+environment files and use placeholders only in `.env.example`.
 
 ## Repository layout
 
@@ -40,20 +51,19 @@ carelink/
   .gitignore                Confidentiality and generated-file exclusions
   apps/
     web/
-      src/pages/            Future Astro SSR routes
-      src/islands/          Unused legacy placeholder (no React)
+      src/pages/            Landing, auth, workspace and appointment routes
       src/components/       Reusable native Astro components
-      src/lib/              Future API client and frontend helpers
+      src/lib/              Auth, doctor, availability and appointment clients
       public/               Future public static assets; never private uploads
       tests/                Future frontend tests
     api/
       app/main.py           FastAPI application factory
       app/core/config.py    Pydantic Settings
-      app/routers/          Health endpoint
-      app/services/         Future business services
-      app/models/           Future persistence models
-      app/schemas/          Typed health response
-      tests/                Health, docs, configuration and CORS tests
+      app/routers/          Auth, doctor, admin, appointment and health APIs
+      app/services/         Auth, token and vector-store services
+      app/models/           User, profile, appointment and availability models
+      app/schemas/          Typed API request/response schemas
+      tests/                Unit and database-backed integration tests
       pyproject.toml        Dependencies, packaging, pytest and Ruff configuration
   tests/e2e/                Future cross-application journey tests
   scripts/                  Future Windows-friendly development utilities
@@ -136,8 +146,9 @@ variables override dotenv values. No `.env` is required for default development.
 APP_ENV accepts development/test/production; DATA_MODE accepts only synthetic.
 CORS_ORIGINS must be a JSON list of explicit HTTP(S) origins, without paths or
 trailing slashes. Use `[]` to disable browser cross-origin access. Restart after
-configuration changes. CORS permits GET and POST for explicitly trusted origins, with no credentialed requests.
-CORS is browser policy, not authorization. No production deployment is configured.
+configuration changes. CORS permits GET, POST, PATCH and DELETE for explicitly
+trusted origins with credentials enabled. CORS is browser policy, not authorization.
+No production deployment is configured.
 
 Example PowerShell override:
 
@@ -307,3 +318,23 @@ before manual cleanup. Never run these tests against carelink_dev.
 See docs/PHASE_2_2_REPORT.md and ADR 0008. Login/JWT, email ownership verification,
 account recovery, abuse/rate-limit controls and admin provisioning remain future
 work. Registration must not be publicly deployed until release security gates pass.
+
+## Day 04 appointments (December 8-9, 2026)
+
+The backend now provides doctor weekly availability and date exceptions, public
+verified-doctor slot generation, patient booking, role-scoped appointment listing,
+and doctor/patient lifecycle transitions. UTC instants are stored with the IANA
+scheduling timezone; PostgreSQL exclusion constraints prevent active overlaps for
+both doctors and patients. Lifecycle changes are recorded in an audit history.
+
+Doctor routes include `/doctor/availability` and `/doctor/appointments`; patients
+book from `/patient/doctors/[id]` and manage visits at `/patient/appointments`.
+The doctor calendar offers month, week and day timelines. Appointment booking,
+availability management, refresh coordination and diagnostic redaction are covered
+in [DAY_04_REPORT.md](docs/DAY_04_REPORT.md).
+
+Reported verification: 26 frontend tests, 41 authentication tests and 34 appointment
+integration tests passed. The full backend regression was manually reported passing,
+but no aggregate total is present in the recorded output. Migration head is
+`e7a8b9c0d123`; test/development drift checks were reported clean. Live authenticated
+browser acceptance and database connectivity must be rechecked before deployment.

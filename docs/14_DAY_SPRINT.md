@@ -188,3 +188,25 @@ warnings in 560.46 seconds against `carelink_test`. The earlier 155 count was a
 collection-output line count; actual pytest nodes are 149. The active pytest marker
 configuration is `apps/api/pyproject.toml`. Starlette/httpx TestClient deprecation
 warnings are documented maintenance work and were not suppressed.
+
+## Day 04 checkpoint — appointment workflows (December 8-9, 2026)
+
+Phases 4.1-4.7 completed the appointment foundation, availability management and
+slot generation, patient booking, doctor/patient lifecycle and audit history, and
+the appointment frontend. This delivered much of the appointment work scheduled for
+the following sprint day early. The detailed milestone and verification record is
+`docs/DAY_04_REPORT.md`.
+
+Reported results: **41 authentication tests**, **34 appointment integration tests**,
+and **26 frontend tests** passed. The full backend regression was also reported as
+passing manually, but a consolidated pytest total is not present in available output
+and is intentionally not estimated. Alembic head `e7a8b9c0d123` and clean drift on
+both `carelink_test` and `carelink_dev` are recorded. A later local attempt to rerun
+live login/refresh integration could not resolve the configured test database host;
+reconfirm connectivity before release.
+
+Outstanding Day 04 gates: authenticated browser acceptance and cookie/network
+inspection, credential rotation confirmation, production third-party-cookie handling,
+and the existing Astro, hosting eligibility/limits, durable private storage and
+privacy/release blockers in the register above. Do not call the MVP deployed until
+the original release gates are satisfied.

@@ -1,0 +1,35 @@
+---
+import WorkspaceLayout from '../../layouts/WorkspaceLayout.astro';
+---
+
+<WorkspaceLayout title="Availability" role="doctor">
+  <div class="availability-layout">
+    <section class="glass-panel p-5">
+      <p class="eyebrow">RECURRING SCHEDULE</p><h2 id="form-title">Weekly working hours</h2>
+      <p class="muted">Times are interpreted in the selected IANA scheduling timezone. Existing appointments are validated by the API before schedule changes are saved.</p>
+      <form id="availability-form" class="availability-form">
+        <input name="id" type="hidden">
+        <label>Weekday<select name="weekday"><option value="0">Monday</option><option value="1">Tuesday</option><option value="2">Wednesday</option><option value="3">Thursday</option><option value="4">Friday</option><option value="5">Saturday</option><option value="6">Sunday</option></select></label>
+        <label>Start time<input name="start_time" type="time" value="09:00" required></label>
+        <label>End time<input name="end_time" type="time" value="17:00" required></label>
+        <label>Scheduling timezone<input name="scheduling_timezone" value="Asia/Karachi" required autocomplete="off"></label>
+        <label>Slot duration (minutes)<input name="slot_duration_minutes" type="number" min="5" max="240" step="5" value="30" required></label>
+        <div class="availability-actions"><button id="save-availability" class="btn-primary" type="submit">Add working hours</button><button id="cancel-edit" class="btn-secondary" type="button" hidden>Cancel edit</button></div>
+      </form>
+      <p id="weekly-feedback" class="muted" role="status" aria-live="polite"></p><div id="weekly-list" class="schedule-list"></div>
+    </section>
+    <section class="glass-panel p-5">
+      <p class="eyebrow">DATE EXCEPTIONS</p><h2>Block a date or period</h2>
+      <p class="muted">Blocked periods hide overlapping slots from patients. Start and end wall times are interpreted in the selected IANA timezone and stored as UTC instants.</p>
+      <form id="exception-form" class="availability-form">
+        <label>Start<input name="start_at" type="datetime-local" required></label>
+        <label>End<input name="end_at" type="datetime-local" required></label>
+        <label>Scheduling timezone<input name="scheduling_timezone" value="Asia/Karachi" required autocomplete="off"></label>
+        <label>Reason (optional)<input name="reason" maxlength="500"></label>
+        <button class="btn-primary" type="submit">Add blocked period</button>
+      </form>
+      <p id="exception-feedback" class="muted" role="status" aria-live="polite"></p><div id="exception-list" class="schedule-list"></div>
+    </section>
+  </div>
+</WorkspaceLayout>
+<script src="../../scripts/doctor-availability.ts"></script>

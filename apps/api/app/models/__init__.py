@@ -1,3 +1,11 @@
+from app.models.appointments import (
+    Appointment,
+    AppointmentStatus,
+    AppointmentStatusEvent,
+    AvailabilityException,
+    ConsultationType,
+    DoctorAvailability,
+)
 from app.models.refresh_sessions import RefreshSession
 from app.models.users import (
     DoctorProfile,
@@ -18,4 +26,10 @@ __all__ = [
     "UserRole",
     "VerificationStatus",
     "VerificationDecision",
+    "Appointment",
+    "AppointmentStatus",
+    "AppointmentStatusEvent",
+    "AvailabilityException",
+    "ConsultationType",
+    "DoctorAvailability",
 ]

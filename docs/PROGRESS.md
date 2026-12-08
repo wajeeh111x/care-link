@@ -1,6 +1,26 @@
 # CareLink progress
 
-## Phase 3.7 — Final Day 03 verification (2026-12-08)
+Last updated: 2026-12-09 (Asia/Karachi).
+
+## Current status — Day 04, Phases 4.1-4.7
+
+Appointment models, availability/slot APIs, booking, double-booking protection,
+lifecycle transitions/audit history and appointment frontend workflows are recorded
+complete. Migration head `e7a8b9c0d123` is reported applied to `carelink_test` and
+`carelink_dev`; Alembic drift checks were reported clean.
+
+User-reported manual results: 41 authentication tests and 34 appointment integration
+tests passed; the full backend regression also passed, but the available report does
+not provide its aggregate total. Frontend results: 26 tests passed. Do not infer a
+total by adding these groups because overlap/collection scope is not documented.
+
+Day 04 details: [DAY_04_REPORT.md](DAY_04_REPORT.md). Outstanding gates include
+authenticated browser/network acceptance, reliable live Neon DNS/connectivity,
+production third-party-cookie behavior, confirmation of credential rotation, Astro
+security advisories, zero-cost hosting eligibility/limits, durable private storage,
+and remaining clinical privacy/release requirements. No deployment is claimed.
+
+## Day 03 historical verification — Phase 3.7 (2026-12-08)
 
 Frontend checks passed (9 tests); Ruff, formatting, pip check and Alembic drift check passed. Neon test connectivity passes DNS, TCP 5432, TLS 1.3 and SELECT 1. Full backend regression against `carelink_test`: **149 passed, 18 warnings** in 560.46 seconds. The integration marker is registered in `apps/api/pyproject.toml`. The earlier 155 figure counted collection-output lines rather than test nodes; pytest collection confirms 149 tests. The warnings are the existing Starlette/httpx TestClient deprecation and related upstream warnings.
 
@@ -15,19 +35,6 @@ Frontend checks passed (9 tests); Ruff, formatting, pip check and Alembic drift 
 - Browser: dev homepage/auth/discovery/detail and signed-out protected routes inspected. All ten routes checked at 1280x720 and 390x844 with dark backgrounds and no horizontal overflow. Desktop screenshots captured at 1440x900; visible WebGL observed on homepage/auth. Public discovery returned API data. Screenshots were displayed in the chat.
 - Limits: protected dashboards, doctor save and admin decisions were not retested in an authenticated session. Production preview port timed out despite reporting listening. Full acceptance remains pending those checks; automated success is not full visual/functional verification.
 - Manual remaining checks: sign in separately as synthetic patient, doctor and admin; hard reload each role route at 1440x900, 1280x720 and 390x844; save/cancel doctor edits; approve/reject a disposable pending synthetic doctor with reason; verify logout/session expiry and browser console. Repeat on production preview after local connectivity is restored.
-
-Last updated: 2026-12-04 (Asia/Karachi).
-
-## Current status
-
-Phase 2.1 user/profile models and migrations are complete and live-verified on
-Neon PostgreSQL 18 development/test databases. Phase 2.2 patient/doctor registration
-and Argon2id password security are complete: 70 backend and 5 frontend tests pass.
-No login, JWT or frontend authentication is implemented. PostgreSQL and Qdrant
-foundations are preserved. Historical entries below describe earlier checkpoints;
-this current status and latest Day 02 entry supersede stale blockers/counts.
-The broader runnable-stack/release gate remains open: CI, hosting eligibility,
-Astro advisories, private storage/ingestion and access-policy decisions are outstanding.
 
 ## Historical roadmap from the supplied plan (schedule superseded)
 
@@ -359,3 +366,164 @@ booking are not implemented yet.
 ## Phase 3.6 — Doctor management and discovery frontend (verified)
 
 Added Astro doctor profile, admin verification and patient discovery/detail routes with dashboard navigation, API integration, loading/error/empty states and discovery query tests. Verification: `npm run check` (0 errors/warnings), `npm run lint`, `npm run test` (7 passed), and `npm run build` passed. The existing Three.js bundle-size warning remains. Appointment booking remains out of scope.
+
+## Phase 4.1 — Appointment database foundation (December 8, 2026)
+
+- Added appointment, weekly doctor availability and date-specific availability
+  exception models. Appointment instants use timezone-aware UTC columns and retain
+  the IANA scheduling timezone; statuses and consultation types are constrained.
+- Added creation/update and cancellation metadata, restrictive appointment foreign
+  keys, indexes, duration/time-order checks and availability uniqueness.
+- Added PostgreSQL GiST exclusion constraint `ex_appointments_doctor_active_overlap`
+  (with `btree_gist`) so overlapping requested, confirmed or in-progress
+  appointments for one doctor are rejected, including concurrent transactions.
+- Alembic revision `b4d5e6f7a801` was applied to `carelink_test` first and then
+  `carelink_dev`; both upgrades completed successfully over TLS.
+- Focused integration tests: **2 passed** (overlap constraint and concurrent race).
+  Ruff lint/format and model import checks passed. No endpoints or frontend changes.
+
+At the end of this foundation milestone, appointment APIs and frontend workflows
+were still deferred; they were subsequently delivered and verified in Phases 4.2-4.7.
+
+## Phase 4.4/4.5 — Appointment booking and conflict protection (December 8, 2026)
+
+- Added patient-only `POST /api/v1/appointments` with session-derived patient
+  identity, verified/active doctor checks, server-side slot revalidation, timezone
+  normalization, duplicate-patient overlap checks and HTTP 409 conflict handling.
+- Added role-scoped `GET /api/v1/appointments` and `GET /api/v1/appointments/{id}`
+  with bounded pagination and privacy-preserving ownership filters.
+- Booking relies on the existing PostgreSQL GiST exclusion constraint for atomic
+  concurrent doctor conflict protection and rolls back failed commits.
+- At this milestone, lifecycle transitions and frontend work were still deferred.
+
+Initial verification used model-level tests only. The API-level booking,
+ownership and concurrency matrix was added in the follow-up described below.
+
+Booking verification in `apps/api/tests/test_appointment_booking.py` covers
+successful booking/privacy, past/blocked/unavailable slots, unverified doctors,
+role rejection, patient/doctor ownership, duplicate patient overlap, bounded list
+filtering and synchronized concurrent same-doctor and same-patient requests.
+**9 tests passed** along with 2 appointment model tests against `carelink_test`.
+Concurrent patient overlap testing exposed the missing database-level patient
+constraint; migration `d6f7a8b9c012` adds it. Read-only pre-migration checks found
+no existing patient overlap groups. The migration was applied to test first, then
+development; both report head `d6f7a8b9c012` and no Alembic drift. Ruff lint and
+format checks passed. Optional Qdrant shutdown is guarded when no client exists.
+
+## Phase 4.2/4.3 — Availability APIs and slot generation (December 8, 2026)
+
+- Added verified-doctor-owned weekly availability CRUD and date-specific exception
+  management under `/api/v1/doctors/me/availability`.
+- Added IANA timezone and time-range validation, overlap protection, bounded public
+  date-range slot generation at `/api/v1/doctors/{id}/slots`, and filtering for
+  active verified doctors, blocked periods, existing active appointments, past
+  slots and consultation type.
+- Added configurable 5–240 minute slot duration with additive migration
+  `c5e6f7a8b901`, applied to test before development. No appointment booking
+  endpoints or frontend changes were added.
+
+Verification: Ruff lint/format passed; focused appointment, profile and discovery
+regression tests **24 passed** with one existing Starlette/httpx warning. Alembic
+revision `b4d5e6f7a801` remains current with no migration required.
+
+## Phase 4.6 verification
+
+- Lifecycle API tests: 19 passed; existing appointment/booking tests: 13 passed.
+  Initial lifecycle fixture import errors were corrected and all lifecycle cases rerun.
+- Tested permitted/forbidden transitions, terminal states, cancellation metadata
+  and rebooking, authorization, time validation and concurrent duplicate confirmation.
+- Locked lifecycle reads now refresh previously loaded ORM state; doctor
+  cancellation requires verification.
+- Migration `e7a8b9c0d123` applied test-first, then development after tests passed.
+  Both database heads verified with no Alembic drift. Ruff lint/format and diff
+  whitespace checks passed. Existing Starlette/httpx warning remains.
+- At that point, injected database rollback and unrelated verified-doctor ownership
+  tests remained. Both were covered by the subsequent lifecycle follow-up recorded
+  below.
+
+## Phase 4.7 frontend integration
+
+- Added typed appointment API helpers and patient appointment listing/cancellation
+  at `/patient/appointments`.
+- Added doctor weekly availability management at `/doctor/availability` with real
+  API CRUD, duration and timezone fields, loading and error feedback.
+- Frontend checks: Astro diagnostics 0, lint passed, tests **9 passed**, production
+  build passed. Authenticated browser verification remains pending.
+
+- Added patient doctor-detail slot selection and booking flow, doctor appointment
+  action workspace, typed appointment helpers, and dashboard navigation links.
+- Added appointment frontend tests. Latest checks: lint passed, **11 tests passed**,
+  and production build passed. Astro check reports two unused-variable warnings in
+  inline scripts; authenticated browser testing remains pending.
+
+- Completed the doctor calendar view selector, patient slot booking conflict refresh,
+  duplicate submission guard, lifecycle action confirmations, timezone formatting,
+  and expanded appointment tests.
+- Final frontend checks: Astro check 0 errors/warnings/hints, lint passed, **13 tests
+  passed**, and production build passed. Authenticated browser acceptance remains
+  pending because no test credentials were available.
+
+Lifecycle coverage completed: database-failure rollback and unrelated verified-doctor
+ownership tests now pass. The combined lifecycle, booking and appointment regression
+suite passed **34 tests** against `carelink_test`; Ruff lint/format and diff checks
+passed. Migration `e7a8b9c0d123` is applied to both databases with verified heads
+and no drift. The existing Starlette/httpx warning remains.
+
+### Phase 4.7 authenticated acceptance fixes (December 8, 2026)
+
+- Protected API calls now share session restoration; expired 401 sessions route to
+  sign-in. Same-tab refresh is single-flight. Cross-tab refresh uses Web Locks and
+  an in-memory BroadcastChannel handoff; refresh fails closed if Web Locks are
+  unavailable, and access tokens are not persisted. Login and API requests use
+  `credentials: include`.
+- Cookie review: development is host-only, HTTP-compatible, `SameSite=Lax`,
+  `HttpOnly`, path `/api/v1/auth`, and uses the same max-age as the refresh session.
+  The API URL follows the frontend hostname (`127.0.0.1` stays `127.0.0.1`).
+  Production remains `Secure; SameSite=None` for cross-site Vercel/Render requests;
+  browser third-party-cookie blocking remains a deployment risk. CORS uses explicit
+  origins and `allow_credentials=True`.
+- The API intentionally returns the same generic 401 for missing and invalid/revoked
+  refresh cookies. Source review found the old no-BroadcastChannel branch skipped
+  locking and the lock branch always submitted another rotation; coordination now
+  serializes rotations and can reuse a currently valid peer JWT. Logs alone cannot
+  prove which cookie condition caused the originally observed 401.
+- Doctor appointments now render a month grid, seven-column week schedule and
+  24-hour daily timeline, with date navigation, timezone-aware appointment cards,
+  detail dialogs and status-permitted lifecycle actions. Patient booking now has a
+  monthly date calendar, real available-slot loading, UTC payload conversion,
+  confirmation, duplicate-submit protection and 409 slot refresh. Doctor schedule
+  editing and blocked-period creation/removal use the existing APIs; exception wall
+  times are converted in the chosen IANA timezone and DST gaps are rejected.
+- Frontend verification: `npm run check` **0 errors/warnings/hints**;
+  `npm run lint` passed; `npm run test` **26 passed**; `npm run build` passed
+  (existing Three.js chunk-size warning remains). Tests cover login/session restore,
+  authenticated appointment calls, serialized two-tab refresh, expired-session
+  redirect, API payloads/actions, calendar ranges, availability CRUD/blocked-period
+  contracts and timezone/DST conversion.
+- Backend cookie-attribute test: **1 passed**; Ruff lint/format passed. The live
+  login/refresh integration test could not start because `carelink_test` hostname
+  resolution failed. Actual browser network inspection and authenticated login,
+  navigation, hard reload, mobile and cross-tab acceptance remain pending: no browser
+  automation surface or synthetic test credentials were available in this run.
+
+### Phase 4.7 security verification (December 9, 2026)
+
+- Added database diagnostic redaction for credential-bearing connection URLs and
+  secret-valued fields. Unhandled SQLAlchemy failures now return a generic 503 and
+  log only the exception class; pytest failure reports sanitize URL/secret fields.
+- Added regression tests for diagnostic sanitization and ensuring database failure
+  responses/logs contain no synthetic credentials.
+- Refresh coordination now requires Web Locks. With locks present, requests are
+  serialized and a valid in-memory token can be handed off through BroadcastChannel.
+  If Web Locks are unavailable, refresh fails closed before sending the cookie;
+  this avoids unsynchronized rotation. Same-tab single-flight remains in place.
+- Backend non-integration auth/database tests: **37 passed, 5 integration tests
+  deselected**, one existing Starlette/httpx deprecation warning. The targeted live
+  login/refresh integration test still fails during fixture setup because the test
+  database hostname does not resolve; no live database authentication result is
+  claimed. Ruff lint/format passed for all changed backend files.
+- Frontend: `npm run check` 0 errors/warnings/hints; lint passed; **26 tests passed**;
+  build passed with the existing Three.js chunk-size warning. Tests include fail-closed
+  behavior when Web Locks are unavailable.
+- Authenticated browser verification and live `carelink_test` login/refresh remain
+  blocked pending browser access/test credentials and restored test-database DNS.

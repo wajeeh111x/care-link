@@ -4,11 +4,7 @@ function getApiUrl(): string {
   }
 
   const url = import.meta.env.PUBLIC_API_URL;
-
-  if (!url) {
-    throw new Error("API URL is not configured");
-  }
-
+  if (!url) throw new Error("API URL is not configured");
   return url.replace(/\/+$/, "");
 }
 
@@ -29,166 +25,137 @@ interface TokenResponse {
 }
 
 export class ApiError extends Error {
-  constructor(
-    message: string,
-    public readonly status: number,
-  ) {
+  constructor(message: string, public readonly status: number) {
     super(message);
     this.name = "ApiError";
   }
 }
 
 let accessToken: string | null = null;
+let accessTokenExpiresAt = 0;
 let refreshPromise: Promise<void> | null = null;
-const refreshChannel = typeof BroadcastChannel === "undefined"
-  ? null
-  : new BroadcastChannel("carelink-auth");
-const refreshLockKey = "carelink-refresh-lock";
+let sessionRestore: Promise<AuthUser> | null = null;
+let currentUser: AuthUser | null = null;
+let signInRedirectStarted = false;
+const pendingTokenRequests = new Map<string, (token: string | null, expiresAt: number | null) => void>();
+const refreshChannel =
+  typeof window !== "undefined" && typeof BroadcastChannel !== "undefined"
+    ? new BroadcastChannel("carelink-auth")
+    : null;
 
-async function refreshAcrossTabs(): Promise<void> {
-  if (!refreshChannel) {
-    const result = await request<TokenResponse>("/auth/refresh", { method: "POST" });
-    accessToken = result.access_token;
-    return;
-  }
-  const browserLocks = (navigator as Navigator & {
-    locks?: { request<T>(name: string, callback: () => Promise<T>): Promise<T> };
-  }).locks;
-  if (browserLocks) {
-    await browserLocks.request("carelink-refresh", async () => {
-      const result = await request<TokenResponse>("/auth/refresh", { method: "POST" });
-      accessToken = result.access_token;
-      refreshChannel.postMessage({ type: "refresh-complete", token: accessToken });
-    });
-    return;
-  }
-  const owner = `${Date.now()}-${Math.random()}`;
-  const expires = Date.now() + 15_000;
-  const current = localStorage.getItem(refreshLockKey);
-  if (!current || Number(current.split(":")[1]) < Date.now()) {
-    localStorage.setItem(refreshLockKey, `${owner}:${expires}`);
-  }
-  if (localStorage.getItem(refreshLockKey)?.startsWith(`${owner}:`)) {
-    try {
-      const result = await request<TokenResponse>("/auth/refresh", { method: "POST" });
-      accessToken = result.access_token;
-      refreshChannel?.postMessage({ type: "refresh-complete", token: accessToken });
-    } finally {
-      if (localStorage.getItem(refreshLockKey)?.startsWith(`${owner}:`)) {
-        localStorage.removeItem(refreshLockKey);
-      }
-    }
-    return;
-  }
-  await new Promise<void>((resolve, reject) => {
-    const timeout = window.setTimeout(() => {
-      refreshChannel?.removeEventListener("message", listener);
-      reject(new Error("Refresh coordination timed out"));
-    }, 15_000);
-    const listener = (event: MessageEvent) => {
-      if (event.data?.type !== "refresh-complete") return;
-      window.clearTimeout(timeout);
-      refreshChannel?.removeEventListener("message", listener);
-      accessToken = event.data.token;
-      resolve();
-    };
-    refreshChannel?.addEventListener("message", listener);
-  });
+function hasUsableAccessToken(): boolean {
+  return Boolean(accessToken && accessTokenExpiresAt > Date.now() + 5_000);
 }
 
-async function request<T>(
-  path: string,
-  options: RequestInit = {},
-): Promise<T> {
-  const headers = new Headers(options.headers);
-
-  if (options.body) {
-    headers.set("Content-Type", "application/json");
+function publishRefresh(result: TokenResponse): void {
+  accessToken = result.access_token;
+  accessTokenExpiresAt = Date.now() + result.expires_in * 1_000;
+  try {
+    refreshChannel?.postMessage({
+      type: "refresh-complete",
+      token: accessToken,
+      expiresAt: accessTokenExpiresAt,
+    });
+  } catch {
+    // The current tab retains its token. Web Locks still serialize rotations.
   }
+}
 
+refreshChannel?.addEventListener("message", (event: MessageEvent<{
+  type?: string; token?: string; expiresAt?: number; requestId?: string;
+}>) => {
+  const message = event.data;
+  if (message?.type === "refresh-complete" && typeof message.token === "string" &&
+    typeof message.expiresAt === "number" && message.expiresAt > Date.now() + 5_000) {
+    accessToken = message.token;
+    accessTokenExpiresAt = message.expiresAt;
+  } else if (message?.type === "refresh-token-request" && hasUsableAccessToken() && accessToken) {
+    refreshChannel?.postMessage({
+      type: "refresh-token-response", requestId: message.requestId,
+      token: accessToken, expiresAt: accessTokenExpiresAt,
+    });
+  } else if (message?.type === "refresh-token-response" && message.requestId) {
+    const resolver = pendingTokenRequests.get(message.requestId);
+    if (resolver && typeof message.token === "string" && typeof message.expiresAt === "number" &&
+      message.expiresAt > Date.now() + 5_000) resolver(message.token, message.expiresAt);
+  }
+});
+
+async function requestTokenFromOtherTabs(): Promise<boolean> {
+  if (!refreshChannel) return false;
+  const requestId = `${Date.now()}-${Math.random()}`;
+  const result = await new Promise<{ token: string; expiresAt: number } | null>((resolve) => {
+    const timeout = window.setTimeout(() => {
+      pendingTokenRequests.delete(requestId);
+      resolve(null);
+    }, 50);
+    pendingTokenRequests.set(requestId, (token, expiresAt) => {
+      window.clearTimeout(timeout);
+      pendingTokenRequests.delete(requestId);
+      resolve(token && expiresAt ? { token, expiresAt } : null);
+    });
+    try {
+      refreshChannel.postMessage({ type: "refresh-token-request", requestId });
+    } catch {
+      pendingTokenRequests.delete(requestId);
+      window.clearTimeout(timeout);
+      resolve(null);
+    }
+  });
+  if (result) {
+    accessToken = result.token;
+    accessTokenExpiresAt = result.expiresAt;
+    return true;
+  }
+  return false;
+}
+
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const headers = new Headers(options.headers);
+  if (options.body) headers.set("Content-Type", "application/json");
   const response = await fetch(`${getApiUrl()}${path}`, {
     ...options,
     credentials: "include",
     cache: "no-store",
-    signal: options.signal ?? AbortSignal.timeout(15000),
+    signal: options.signal ?? AbortSignal.timeout(15_000),
     headers,
   });
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
-
     throw new ApiError(
-      typeof error.detail === "string"
-        ? error.detail
-        : "Request failed",
+      typeof error.detail === "string" ? error.detail : "Request failed",
       response.status,
     );
   }
-
-  if (response.status === 204) {
-    return undefined as T;
-  }
-
+  if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
 }
 
-export async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const makeOptions = () => ({
-    ...options,
-    headers: { ...(options.headers ?? {}), Authorization: `Bearer ${accessToken}` },
-  });
-  try {
-    return await request<T>(path, makeOptions());
-  } catch (error) {
-    if (error instanceof ApiError && error.status === 401) {
-      accessToken = null;
-      await refresh();
-      return request<T>(path, makeOptions());
-    }
-    throw error;
+function browserLockManager(): LockManager | undefined {
+  return typeof navigator !== "undefined" ? navigator.locks : undefined;
+}
+
+async function refreshWithBrowserLock(): Promise<void> {
+  const locks = browserLockManager();
+  if (!locks) {
+    throw new Error("Secure session refresh requires browser Web Locks. Use a supported browser to continue.");
   }
-}
-export async function publicApiRequest<T>(path: string, options: RequestInit = {}): Promise<T> { return request<T>(path, options); }
-
-export async function login(
-  email: string,
-  password: string,
-): Promise<AuthUser> {
-  accessToken = null;
-
-  const result = await request<TokenResponse>("/auth/login", {
-    method: "POST",
-    body: JSON.stringify({ email, password }),
-  });
-
-  accessToken = result.access_token;
-
-  return getCurrentUser();
-}
-
-export async function register(
-  data: Record<string, unknown>,
-) {
-  return request("/auth/register", {
-    method: "POST",
-    body: JSON.stringify(data),
+  await locks.request("carelink-refresh", async () => {
+    if (hasUsableAccessToken()) return;
+    if (await requestTokenFromOtherTabs()) return;
+    const result = await request<TokenResponse>("/auth/refresh", { method: "POST" });
+    publishRefresh(result);
   });
 }
 
 export async function refresh(): Promise<void> {
-  if (refreshPromise) {
-    return refreshPromise;
-  }
-
-  refreshPromise = (async () => {
-    try {
-      await refreshAcrossTabs();
-    } catch (error) {
-      accessToken = null;
-      throw error;
-    }
-  })();
-
+  if (refreshPromise) return refreshPromise;
+  refreshPromise = refreshWithBrowserLock().catch((error: unknown) => {
+    accessToken = null;
+    accessTokenExpiresAt = 0;
+    throw error;
+  });
   try {
     await refreshPromise;
   } finally {
@@ -196,42 +163,110 @@ export async function refresh(): Promise<void> {
   }
 }
 
+function clearLocalSession(): void {
+  accessToken = null;
+  accessTokenExpiresAt = 0;
+  currentUser = null;
+}
+
+function redirectToSignIn(): void {
+  if (typeof window === "undefined") return;
+  if (window.location.pathname === "/login" || signInRedirectStarted) return;
+  signInRedirectStarted = true;
+  const next = `${window.location.pathname}${window.location.search}`;
+  window.location.assign(`/login?next=${encodeURIComponent(next)}`);
+}
+
 async function fetchCurrentUser(): Promise<AuthUser> {
   return request<AuthUser>("/auth/me", {
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-    },
+    headers: { Authorization: `Bearer ${accessToken}` },
   });
 }
 
 export async function getCurrentUser(): Promise<AuthUser> {
-  if (!accessToken) {
-    await refresh();
-  }
-
+  if (!hasUsableAccessToken()) await refresh();
   try {
-    return await fetchCurrentUser();
+    currentUser = await fetchCurrentUser();
+    return currentUser;
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
-      accessToken = null;
-
+      clearLocalSession();
       await refresh();
-
-      return fetchCurrentUser();
+      currentUser = await fetchCurrentUser();
+      return currentUser;
     }
-
     throw error;
   }
 }
 
-export async function logout(): Promise<void> {
-  if (refreshPromise) {
-    await refreshPromise.catch(() => {});
+export function restoreSession(): Promise<AuthUser> {
+  if (currentUser && hasUsableAccessToken()) return Promise.resolve(currentUser);
+  if (!hasUsableAccessToken()) currentUser = null;
+  if (!sessionRestore) {
+    sessionRestore = getCurrentUser()
+      .catch((error: unknown) => {
+        if (error instanceof ApiError && error.status === 401) {
+          clearLocalSession();
+          redirectToSignIn();
+          throw new ApiError("Your session expired. Please sign in again.", 401);
+        }
+        throw error;
+      })
+      .finally(() => { sessionRestore = null; });
   }
+  return sessionRestore;
+}
 
-  await request("/auth/logout", {
+export async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
+  try {
+    await restoreSession();
+    const makeOptions = (): RequestInit => {
+      const headers = new Headers(options.headers);
+      headers.set("Authorization", `Bearer ${accessToken}`);
+      return { ...options, headers };
+    };
+    try {
+      return await request<T>(path, makeOptions());
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 401) throw error;
+      clearLocalSession();
+      await refresh();
+      return await request<T>(path, makeOptions());
+    }
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) {
+      clearLocalSession();
+      redirectToSignIn();
+      throw new ApiError("Your session expired. Please sign in again.", 401);
+    }
+    throw error;
+  }
+}
+
+export function publicApiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
+  return request<T>(path, options);
+}
+
+export async function login(email: string, password: string): Promise<AuthUser> {
+  clearLocalSession();
+  const result = await request<TokenResponse>("/auth/login", {
     method: "POST",
+    body: JSON.stringify({ email, password }),
   });
+  accessToken = result.access_token;
+  accessTokenExpiresAt = Date.now() + result.expires_in * 1_000;
+  return getCurrentUser();
+}
 
-  accessToken = null;
+export function register(data: Record<string, unknown>): Promise<unknown> {
+  return request("/auth/register", { method: "POST", body: JSON.stringify(data) });
+}
+
+export async function logout(): Promise<void> {
+  if (refreshPromise) await refreshPromise.catch(() => undefined);
+  try {
+    await request("/auth/logout", { method: "POST" });
+  } finally {
+    clearLocalSession();
+  }
 }

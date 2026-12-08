@@ -9,8 +9,19 @@ from sqlalchemy import event, text
 from sqlalchemy.engine import make_url
 
 from app.core.config import Settings
+from app.core.diagnostics import redact_database_diagnostic
 from app.db.session import build_engine
 from app.main import create_app
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    outcome = yield
+    report = outcome.get_result()
+    if report.failed and report.longrepr:
+        # Driver exception reprs may include connection parameters. Preserve the
+        # traceback shape while replacing URLs and secret-valued fields.
+        report.longrepr = redact_database_diagnostic(report.longrepr)
 
 
 @pytest.fixture
