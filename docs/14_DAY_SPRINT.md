@@ -223,3 +223,7 @@ inspection, credential rotation confirmation, production third-party-cookie hand
 and the existing Astro, hosting eligibility/limits, durable private storage and
 privacy/release blockers in the register above. Do not call the MVP deployed until
 the original release gates are satisfied.
+Day 09–10 close: pre-visit and SOAP browser workflows are functionally demonstrated.
+Open acceptance gates remain database-backed SOAP lifecycle authorization, live SOAP
+narrative verification, field mapping and signed immutability tests. UI/performance
+polish is deferred to Day 13.

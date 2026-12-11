@@ -936,6 +936,14 @@ to the repository or retained from chat.
   independent sessions, row locking, FastEmbed and Qdrant synchronization. Focused
   worker tests: 2 passed. Live authenticated create/update/archive verification is
   still pending.
+### Day 09 Batch 1 (December 11, 2026)
+
+- Added doctor-only `POST /api/v1/appointments/{appointment_id}/pre-visit-summary`.
+- Summaries combine non-archived structured history, prior consultations, processed
+  documents and patient-scoped Qdrant retrieval, then request grounded JSON from Groq.
+- Appointment ownership and verified-doctor authorization are enforced; outputs are
+  marked AI-generated and requiring doctor review. Provider failures and invalid JSON
+  return bounded 503 responses. Focused RAG tests: 3 passed; Ruff and diff checks pass.
 - Indexing regression diagnosis: the first patient-record test does not reach its
   test body; the module fixture blocks during Alembic `j3f4a5b6c789` creation of
   `ix_conversations_user_patient` on Neon. `faulthandler_timeout=20` confirmed the
@@ -945,3 +953,58 @@ to the repository or retained from chat.
   `carelink_dev`; live dev inspection currently reports no pending indexing jobs.
   Worker processing and Qdrant synchronization remain unverified because no jobs
   exist and the regression fixture cannot complete.
+- Day 09 Batch 2: doctor appointment details now include a duplicate-safe Generate
+  AI pre-visit summary control using the real appointment ID, with loading, error
+  and doctor-review-required states. Frontend check, lint and 34 tests passed;
+  authenticated live Groq generation and authorization verification remain pending.
+- Day 09 pre-visit fix: invalid output was caused by using streamed free-form text
+  and direct `json.loads`. Groq JSON mode, a typed Pydantic summary schema, fenced
+  JSON handling and one bounded retry are now used. Focused RAG tests: 3 passed;
+  Ruff and diff checks pass. Live appointment `77e7d75d-b4de-42ce-a9eb-f3ca68a5c6ca`
+  invocation still requires an authenticated synthetic doctor session.
+- Follow-up response-shape hardening: Groq structured content may be a JSON object/
+  array rather than a string, and valid models may return simple string list items.
+  The client now serializes structured content, bounds output with `max_tokens`, and
+  the Pydantic schema accepts typed-but-simple section values while preserving all
+  required keys/defaults. Pre-visit shape regression tests: 2 passed; Ruff clean.
+- Pre-visit now avoids provider JSON entirely: factual sections are constructed from
+  authorized PostgreSQL records, Qdrant contributes cited context, and Groq is used
+  only for optional plain-text narrative. Provider failure returns factual data with
+  `ai_summary_status=unavailable`, never fabricated clinical output.
+- Pre-visit record mapping review found consultation indexing used the appointment ID
+  instead of the newly created consultation ID. This was corrected so Qdrant context
+  and pre-visit retrieval can resolve the same consultation records exposed by the
+  doctor patient-record API. Authorization remains appointment-scoped.
+- Day 10 Batch 3: added appointment-linked SOAP reports and signed addenda with
+  verified-doctor/completed-appointment authorization, draft editing, signing,
+  patient-only signed retrieval and immutable signed reports. Migration
+  `l5b6c7d8e901` applied to `carelink_test` and `carelink_dev`; Ruff passes.
+  Focused SOAP API tests remain to be added before full acceptance is claimed.
+- Day 10 Batch 4: added doctor-authorized `POST /api/v1/appointments/{id}/soap/generate-draft`.
+  It builds SOAP fields and source references from PostgreSQL, optionally adds a
+  plain-text Groq narrative, saves only unsigned drafts, and refuses existing reports.
+  Provider failure returns an unavailable narrative status without fabricated fields.
+  Ruff and diff checks pass; focused SOAP API regression coverage remains pending.
+- Day 10 Batch 5: added typed SOAP frontend controls for completed appointments,
+  including AI draft generation, editable sections, draft saving and signing
+  confirmation. Frontend check/lint passed with 34 tests; patient signed-report UI
+  remains pending.
+- Day 10 final acceptance: focused SOAP model/input tests ran 2 passed; Ruff and
+  `git diff --check` passed. Frontend production build passed. Full database-backed
+  SOAP lifecycle and live Groq acceptance were not executed in this run and are not
+  claimed as passing.
+- Day 10 Batch 5 completion: signed SOAP reports are now listed in the patient
+  records workspace with read-only SOAP sections and signing timestamps. Doctor
+  appointment details retain draft editing/signing controls. Frontend check, lint
+  and 34 tests passed; backend Ruff and diff checks passed.
+- Doctor appointment reopening now fetches the existing SOAP report and selects
+  Generate, View/Edit Draft, or View Signed Report/Add Addendum based on status.
+  Signed SOAP sections and addenda are read-only for patients; addenda are returned
+  with patient reports. Frontend checks remain 34 tests passed; Ruff is clean.
+- Day 09/10 milestone close: browser testing verified live pre-visit generation,
+  patient data retrieval, signed SOAP visibility and addendum delivery. Remaining
+  acceptance items are full database-backed SOAP lifecycle/authorization tests, live
+  Groq SOAP narrative verification, newly generated-report field mapping, signed
+  immutability API tests and Day 13 UI/performance improvements.
+- Signed SOAP reports now include read-only addenda content and timestamps in patient
+  retrieval responses. Backend Ruff and frontend checks remain clean.

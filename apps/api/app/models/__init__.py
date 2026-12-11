@@ -9,6 +9,7 @@ from app.models.appointments import (
 from app.models.documents import PatientDocument
 from app.models.conversations import Conversation, ConversationMessage
 from app.models.indexing import IndexingJob
+from app.models.soap import SoapAddendum, SoapReport
 from app.models.medical_history import (
     ConsultationHistory,
     MedicalHistoryAuditEvent,

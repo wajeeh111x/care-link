@@ -47,3 +47,35 @@ class GroqClient:
                             yield content
         except (httpx.HTTPError, ValueError) as exc:
             raise LLMProviderError("LLM provider unavailable") from exc
+
+    def complete_json(self, messages: list[dict[str, str]]) -> str:
+        payload = {
+            "model": self.model,
+            "messages": messages,
+            "temperature": 0,
+            "max_tokens": 1400,
+            "stream": False,
+            "response_format": {"type": "json_object"},
+        }
+        try:
+            response = httpx.post(
+                f"{self.base_url}/chat/completions",
+                headers=self._headers(),
+                json=payload,
+                timeout=self.timeout,
+            )
+            if response.status_code == 429:
+                raise LLMProviderError("LLM rate limit reached")
+            response.raise_for_status()
+            data: dict[str, Any] = response.json()
+            message = data["choices"][0]["message"]
+            content = message.get("content")
+            if isinstance(content, (dict, list)):
+                import json
+
+                return json.dumps(content)
+            if isinstance(content, str) and content.strip():
+                return content
+            raise ValueError("empty structured response")
+        except (httpx.HTTPError, ValueError, KeyError, IndexError) as exc:
+            raise LLMProviderError("LLM provider unavailable") from exc

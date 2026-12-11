@@ -5,12 +5,14 @@ import {
   type DocumentItem, type HistoryItem, type TimelineItem,
 } from "../lib/patient-records";
 import { getDoctor } from "../lib/doctors";
+import { listSignedSoap } from "../lib/soap";
 
 const status = document.querySelector<HTMLElement>("#records-status");
 const historyList = document.querySelector<HTMLElement>("#history-list");
 const documentList = document.querySelector<HTMLElement>("#document-list");
 const timelineList = document.querySelector<HTMLElement>("#timeline-list");
 const consultationList = document.querySelector<HTMLElement>("#consultation-list");
+const soapList = document.querySelector<HTMLElement>("#soap-list");
 const historyForm = document.querySelector<HTMLFormElement>("#history-form");
 const uploadForm = document.querySelector<HTMLFormElement>("#document-form");
 const kindSelect = document.querySelector<HTMLSelectElement>("#history-kind");
@@ -112,9 +114,23 @@ async function renderConsultations(): Promise<void> {
   }
 }
 
+async function renderSoap(): Promise<void> {
+  if (!soapList) return;
+  const reports = await listSignedSoap(); soapList.replaceChildren();
+  if (!reports.length) { soapList.append(node("p", "No signed SOAP reports are available.", "empty-state")); return; }
+  for (const entry of reports) {
+    const report = entry.report;
+    const card = node("article", "", "record-card");
+    card.append(node("span", "SIGNED SOAP REPORT", "badge"), node("h3", `Appointment ${report.appointment_id.slice(0, 8)}`));
+    for (const [label, value] of [["Subjective", report.subjective], ["Objective", report.objective], ["Assessment", report.assessment], ["Plan", report.plan]] as const) card.append(node("p", `${label}: ${value || "Not documented"}`));
+    card.append(node("small", report.signed_at ? `Signed ${date(report.signed_at)}` : "Signed", "record-meta")); soapList.append(card);
+    for (const addendum of entry.addenda) card.append(node("p", `Addendum (${date(addendum.created_at)}): ${addendum.content}`));
+  }
+}
+
 async function reload(): Promise<void> {
   const [history, documents, timeline] = await Promise.all([listHistory(), listDocuments(), getTimeline()]);
-  renderHistory(history.items); renderDocuments(documents.items); renderTimeline(timeline.items); await renderConsultations();
+  renderHistory(history.items); renderDocuments(documents.items); renderTimeline(timeline.items); await renderConsultations(); await renderSoap();
 }
 
 kindSelect?.addEventListener("change", () => {

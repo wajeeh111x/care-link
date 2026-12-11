@@ -20,8 +20,10 @@ from app.routers.chat import router as chat_router
 from app.routers.doctors import router as doctors_router
 from app.routers.health import router as health_router
 from app.routers.patient_records import router as patient_records_router
+from app.routers.previsit import router as previsit_router
 from app.routers.readiness import router as readiness_router
 from app.routers.registration import router as registration_router
+from app.routers.soap import router as soap_router
 from app.routers.vector_health import router as vector_router
 from app.services.indexing_jobs import process_pending_jobs, process_qdrant_job
 from app.services.vector_store import build_qdrant_client
@@ -43,8 +45,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         client = build_qdrant_client(settings)
         app.state.qdrant_client = client
         worker_task = None
+
         async def indexing_worker():
             while True:
+
                 def run_batch():
                     if app.state.session_factory is None or client is None:
                         return (0, 0)
@@ -55,8 +59,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                                 worker_session, job, client, settings.qdrant_collection
                             ),
                         )
+
                 await asyncio.to_thread(run_batch)
                 await asyncio.sleep(settings.indexing_worker_interval)
+
         if settings.indexing_worker_enabled and client is not None and engine is not None:
             worker_task = asyncio.create_task(indexing_worker())
         try:
@@ -107,6 +113,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         admin_doctors_router,
         patient_records_router,
         chat_router,
+        previsit_router,
+        soap_router,
     ):
         app.include_router(router, prefix="/api/v1")
     return app

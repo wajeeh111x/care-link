@@ -404,7 +404,7 @@ def create_consultation(
         provenance="clinician_documented",
     )
     session.add(item)
-    enqueue_indexing(session, appointment.patient_id, appointment.id, "consultation", "upsert")
+    enqueue_indexing(session, appointment.patient_id, item.id, "consultation", "upsert")
     session.commit()
     session.refresh(item)
     return item

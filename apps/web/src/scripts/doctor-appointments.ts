@@ -1,4 +1,5 @@
-import { appointmentActionReason, appointmentActions, listAppointments, transition, type Appointment, type AppointmentAction } from '../lib/appointments';
+import { appointmentActionReason, appointmentActions, generatePreVisitSummary, listAppointments, transition, type Appointment, type AppointmentAction } from '../lib/appointments';
+import { addSoapAddendum, generateSoapDraft, getDoctorSoap, signSoap, updateSoap } from '../lib/soap';
 import { calendarHours, moveCalendarDate, monthGridDates, weekDates, type CalendarView } from '../lib/calendar';
 const calendar = document.querySelector<HTMLElement>('#calendar')!;
 const agenda = document.querySelector<HTMLElement>('#agenda')!;
@@ -98,7 +99,7 @@ function paint(): void {
   agenda.innerHTML = selected.length ? selected.map((item) => `<article class="agenda-item glass-panel"><button class="agenda-open" type="button" data-appointment="${item.id}"><time>${formatDate(new Date(item.start_at))} · ${formatTime(item.start_at)}</time><span class="status-pill status-${item.status}">${item.status.replace('_', ' ')}</span><span>${item.consultation_type}</span></button></article>`).join('') : '<p class="muted">No appointments in this period.</p>';
 }
 
-function openAppointment(item: Appointment): void {
+async function openAppointment(item: Appointment): Promise<void> {
   detail.innerHTML = `<p class="eyebrow">APPOINTMENT DETAILS</p><h3>${formatDate(new Date(item.start_at), { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</h3><p>${formatTime(item.start_at)} – ${formatTime(item.end_at)} · ${Intl.DateTimeFormat().resolvedOptions().timeZone}</p><p>Status: <span class="status-pill status-${item.status}">${item.status.replace('_', ' ')}</span></p><p>Consultation: ${item.consultation_type}</p><p>Appointment reference: <code>${item.id}</code></p>`;
   const now = Date.now();
   const permitted = appointmentActions(item, now);
@@ -106,7 +107,10 @@ function openAppointment(item: Appointment): void {
   const unavailable = startReason && !permitted.includes('start')
     ? `<button type="button" class="btn-primary" disabled title="${startReason}">start unavailable</button><small class="muted">${startReason}</small>`
     : '';
-  actions.innerHTML = `<a class="button secondary" href="/doctor/patient-records?patient_id=${encodeURIComponent(item.patient_id)}&appointment_id=${encodeURIComponent(item.id)}">View patient records</a>${unavailable}` + permitted.map((action) => `<button type="button" class="${action === 'cancel' ? 'btn-secondary' : 'btn-primary'}" data-action="${action}" data-id="${item.id}">${action.replace('-', ' ')}</button>`).join('');
+  let existingSoap = null;
+  if (item.status === 'completed') { try { existingSoap = await getDoctorSoap(item.id); } catch (error) { if (!(error instanceof Error && error.message.includes('404'))) feedback.textContent = 'Unable to load SOAP report.'; } }
+  const soap = item.status === 'completed' ? existingSoap ? `<button type="button" class="btn-primary" data-view-soap="${item.id}">${existingSoap.report.status === 'signed' ? 'View signed SOAP report' : 'View/Edit SOAP draft'}</button><div id="soap-editor" class="glass-panel" hidden></div>` : `<button type="button" class="btn-primary" data-soap="${item.id}">Generate AI SOAP draft</button><div id="soap-editor" class="glass-panel" hidden></div>` : '';
+  actions.innerHTML = `<a class="button secondary" href="/doctor/patient-records?patient_id=${encodeURIComponent(item.patient_id)}&appointment_id=${encodeURIComponent(item.id)}">View patient records</a><button type="button" class="btn-primary" data-summary="${item.id}">Generate AI pre-visit summary</button><div id="previsit-summary" class="glass-panel" hidden></div>${soap}${unavailable}` + permitted.map((action) => `<button type="button" class="${action === 'cancel' ? 'btn-secondary' : 'btn-primary'}" data-action="${action}" data-id="${item.id}">${action.replace('-', ' ')}</button>`).join('');
   dialog.showModal();
 }
 
@@ -152,6 +156,49 @@ agenda.addEventListener('click', (event) => {
 });
 actions.addEventListener('click', async (event) => {
   const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-action][data-id]');
+  const summaryButton = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-summary]');
+  const soapButton = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-soap]');
+  const viewSoap = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-view-soap]');
+  if (viewSoap) {
+    const editor = document.querySelector<HTMLElement>('#soap-editor'); if (!editor) return;
+    try { const result = await getDoctorSoap(viewSoap.dataset.viewSoap!); const r = result.report; editor.hidden = false; editor.replaceChildren(); editor.append(document.createTextNode(`${r.status === 'signed' ? 'Signed' : 'Draft'} SOAP report${r.signed_at ? ` · ${new Date(r.signed_at).toLocaleString()}` : ''}`)); for (const [label, value] of [['Subjective', r.subjective], ['Objective', r.objective], ['Assessment', r.assessment], ['Plan', r.plan]] as const) { const p = document.createElement('p'); p.textContent = `${label}: ${value || 'Not documented'}`; editor.append(p); } for (const addendum of result.addenda) { const p = document.createElement('p'); p.textContent = `Addendum (${new Date(addendum.created_at).toLocaleString()}): ${addendum.content}`; editor.append(p); } if (r.status === 'signed') { const button = document.createElement('button'); button.type = 'button'; button.textContent = 'Add addendum'; button.dataset.addendum = r.appointment_id; editor.append(button); } } catch (error) { editor.textContent = error instanceof Error ? error.message : 'Unable to load SOAP report.'; }
+    return;
+  }
+  if (soapButton) {
+    const editor = document.querySelector<HTMLElement>('#soap-editor'); if (!editor || soapButton.disabled) return;
+    soapButton.disabled = true; editor.hidden = false; editor.textContent = 'Generating SOAP draft…';
+    try { const result = await generateSoapDraft(soapButton.dataset.soap!); const r = result.report; editor.innerHTML = `<p><strong>AI SOAP draft — review before signing</strong></p><label>Subjective<textarea data-field="subjective">${r.subjective}</textarea></label><label>Objective<textarea data-field="objective">${r.objective}</textarea></label><label>Assessment<textarea data-field="assessment">${r.assessment}</textarea></label><label>Plan<textarea data-field="plan">${r.plan}</textarea></label><button type="button" data-save-soap="${r.appointment_id}">Save draft</button><button type="button" data-sign-soap="${r.appointment_id}">Review and sign</button>${result.ai_narrative ? `<p>${result.ai_narrative}</p>` : '<p>AI narrative unavailable.</p>'}`; } catch (error) { editor.textContent = error instanceof Error ? error.message : 'Unable to generate SOAP draft.'; } finally { soapButton.disabled = false; }
+    return;
+  }
+  const saveSoap = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-save-soap]');
+  if (saveSoap) { const editor = document.querySelector<HTMLElement>('#soap-editor'); if (!editor) return; const data = Object.fromEntries([...editor.querySelectorAll<HTMLTextAreaElement>('[data-field]')].map((field) => [field.dataset.field!, field.value])); saveSoap.disabled = true; try { await updateSoap(saveSoap.dataset.saveSoap!, data); editor.insertAdjacentHTML('afterbegin', '<p>Draft saved.</p>'); } finally { saveSoap.disabled = false; } return; }
+  const signSoapButton = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-sign-soap]');
+  if (signSoapButton) { if (!window.confirm('Sign this SOAP report? Signed reports cannot be edited.')) return; signSoapButton.disabled = true; try { await signSoap(signSoapButton.dataset.signSoap!); signSoapButton.remove(); } finally { signSoapButton.disabled = false; } return; }
+  const addendumButton = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-addendum]');
+  if (addendumButton) { const content = window.prompt('Addendum correction:')?.trim(); if (!content) return; addendumButton.disabled = true; try { await addSoapAddendum(addendumButton.dataset.addendum!, content); addendumButton.insertAdjacentText('afterend', ' Addendum saved.'); } finally { addendumButton.disabled = false; } }
+  if (summaryButton) {
+    const panel = document.querySelector<HTMLElement>('#previsit-summary');
+    if (!panel || summaryButton.disabled) return;
+    summaryButton.disabled = true;
+    panel.hidden = false;
+    panel.textContent = 'Generating AI summary…';
+    try {
+      const result = await generatePreVisitSummary(summaryButton.dataset.summary!);
+      panel.replaceChildren();
+      const title = document.createElement('strong');
+      title.textContent = 'AI-generated summary — doctor review required';
+      panel.append(title);
+      for (const [key, value] of Object.entries(result.summary)) {
+        if (key === 'ai_generated' || key === 'doctor_review_required') continue;
+        const section = document.createElement('p');
+        section.textContent = `${key.replaceAll('_', ' ')}: ${typeof value === 'string' ? value : JSON.stringify(value)}`;
+        panel.append(section);
+      }
+    } catch (error) {
+      panel.textContent = error instanceof Error ? error.message : 'Unable to generate summary.';
+    } finally { summaryButton.disabled = false; }
+    return;
+  }
   if (!button) return;
   const candidate = button.dataset.action;
   const actionNames: AppointmentAction[] = ['confirm', 'start', 'complete', 'cancel', 'no-show'];

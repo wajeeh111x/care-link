@@ -359,3 +359,9 @@ Qdrant hybrid retrieval, Groq RAG chat, conversation persistence and the FastAPI
 lifespan indexing worker are implemented. Focused worker tests (2) and RAG/Qdrant
 tests (6) pass. The patient-record regression remains blocked during Neon isolated
 schema Alembic setup by a PostgreSQL DDL lock; it is not claimed as passing.
+
+Day 09–10 checkpoint: browser-verified pre-visit generation, patient record retrieval,
+signed SOAP visibility and addendum delivery. Remaining acceptance includes full
+database-backed SOAP lifecycle/authorization tests, live Groq SOAP narrative checks,
+new-report SOAP field mapping verification, signed immutability API tests and Day 13
+UI/performance work.

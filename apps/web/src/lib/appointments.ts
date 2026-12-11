@@ -17,6 +17,7 @@ export interface AppointmentPage { items: Appointment[]; page: number; page_size
 export interface Slot { start_at: string; end_at: string; scheduling_timezone: string; consultation_type: string; }
 export interface SlotDay { doctor_id: string; date: string; slots: Slot[]; }
 export interface BookingRequest { doctor_id: string; start_at: string; consultation_type: string; duration_minutes: number; }
+export interface PreVisitSummary { appointment_id: string; patient_id: string; summary: Record<string, unknown>; }
 
 export function bookingPayload(doctorId: string, slot: Slot, consultationType: string): BookingRequest {
   const start = new Date(slot.start_at);
@@ -78,4 +79,7 @@ export function transition(id: string, action: AppointmentAction, reason?: strin
     method: 'POST',
     body: JSON.stringify(reason ? { reason } : {}),
   });
+}
+export function generatePreVisitSummary(id: string): Promise<PreVisitSummary> {
+  return apiRequest<PreVisitSummary>(`/appointments/${encodeURIComponent(id)}/pre-visit-summary`, { method: 'POST' });
 }
