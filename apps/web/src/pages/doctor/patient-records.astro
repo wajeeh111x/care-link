@@ -1,0 +1,10 @@
+---
+import WorkspaceLayout from "../../layouts/WorkspaceLayout.astro";
+const patientId = Astro.url.searchParams.get("patient_id") ?? "";
+---
+<WorkspaceLayout title="Patient records" role="doctor">
+  <p class="muted">Read-only records are available for patients linked to your appointments.</p><p id="doctor-record-status" class="status-panel" role="status">Loading authorized patients…</p>
+  <section class="glass-panel records-panel"><label>Search patients<input id="patient-search" placeholder="Search by name" /></label><div id="patient-list" class="record-list"></div></section>
+  <section id="selected-records" data-patient-id={patientId} class="records-grid" hidden><article class="glass-panel records-panel"><h2 id="selected-patient">Medical history</h2><div id="doctor-history" class="record-list"></div></article><article class="glass-panel records-panel"><h2>Documents</h2><div id="doctor-documents" class="record-list"></div><h2>Consultation timeline</h2><div id="doctor-consultations" class="record-list"></div><form id="consultation-form" class="records-form" hidden><h3>Record completed consultation</h3><label>Completed appointment<select id="consultation-appointment" required></select></label><label>Reason for visit<input name="reason_for_visit" required maxlength="5000" /></label><label>Summary<textarea name="summary" maxlength="10000"></textarea></label><button type="submit">Save consultation</button></form></article></section>
+</WorkspaceLayout>
+<script src="../../scripts/doctor-patient-records.ts"></script>

@@ -11,6 +11,8 @@ ROOT_DIR = Path(__file__).resolve().parents[4]
 
 
 class Settings(BaseSettings):
+    indexing_worker_enabled: bool = True
+    indexing_worker_interval: float = Field(default=5.0, ge=1.0, le=300.0)
     model_config = SettingsConfigDict(
         env_file=ROOT_DIR / ".env",
         env_file_encoding="utf-8",
@@ -42,9 +44,24 @@ class Settings(BaseSettings):
     qdrant_collection: str = "patient_records"
     qdrant_timeout: int = Field(default=15, ge=1, le=60)
 
+    groq_api_key: SecretStr = SecretStr("")
+    llm_provider: Literal["groq"] = "groq"
+    llm_base_url: str = "https://api.groq.com/openai/v1"
+    llm_model: str = "llama-3.1-8b-instant"
+    groq_timeout: int = Field(default=30, ge=5, le=120)
+
     # Application configuration
     app_env: Literal["development", "test", "production"] = "development"
     data_mode: Literal["synthetic"] = "synthetic"
+
+    # Private local storage for development demos; never mount this directory as static.
+    private_storage_path: Path = ROOT_DIR / "storage" / "private"
+    max_upload_size_bytes: int = Field(default=10_485_760, ge=1_048_576, le=50_000_000)
+
+    @field_validator("private_storage_path")
+    @classmethod
+    def resolve_private_storage_path(cls, path: Path) -> Path:
+        return path if path.is_absolute() else ROOT_DIR / path
 
     cors_origins: list[str] = [
         "http://localhost:4321",

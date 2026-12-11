@@ -1,4 +1,4 @@
-import { appointmentActions, listAppointments, transition, type Appointment, type AppointmentAction } from '../lib/appointments';
+import { appointmentActionReason, appointmentActions, listAppointments, transition, type Appointment, type AppointmentAction } from '../lib/appointments';
 import { calendarHours, moveCalendarDate, monthGridDates, weekDates, type CalendarView } from '../lib/calendar';
 const calendar = document.querySelector<HTMLElement>('#calendar')!;
 const agenda = document.querySelector<HTMLElement>('#agenda')!;
@@ -100,8 +100,13 @@ function paint(): void {
 
 function openAppointment(item: Appointment): void {
   detail.innerHTML = `<p class="eyebrow">APPOINTMENT DETAILS</p><h3>${formatDate(new Date(item.start_at), { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</h3><p>${formatTime(item.start_at)} – ${formatTime(item.end_at)} · ${Intl.DateTimeFormat().resolvedOptions().timeZone}</p><p>Status: <span class="status-pill status-${item.status}">${item.status.replace('_', ' ')}</span></p><p>Consultation: ${item.consultation_type}</p><p>Appointment reference: <code>${item.id}</code></p>`;
-  const permitted = appointmentActions(item);
-  actions.innerHTML = permitted.map((action) => `<button type="button" class="${action === 'cancel' ? 'btn-secondary' : 'btn-primary'}" data-action="${action}" data-id="${item.id}">${action.replace('-', ' ')}</button>`).join('');
+  const now = Date.now();
+  const permitted = appointmentActions(item, now);
+  const startReason = appointmentActionReason(item, 'start', now);
+  const unavailable = startReason && !permitted.includes('start')
+    ? `<button type="button" class="btn-primary" disabled title="${startReason}">start unavailable</button><small class="muted">${startReason}</small>`
+    : '';
+  actions.innerHTML = `<a class="button secondary" href="/doctor/patient-records?patient_id=${encodeURIComponent(item.patient_id)}&appointment_id=${encodeURIComponent(item.id)}">View patient records</a>${unavailable}` + permitted.map((action) => `<button type="button" class="${action === 'cancel' ? 'btn-secondary' : 'btn-primary'}" data-action="${action}" data-id="${item.id}">${action.replace('-', ' ')}</button>`).join('');
   dialog.showModal();
 }
 

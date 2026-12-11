@@ -44,6 +44,7 @@ ACTIVE_STATUSES = ("requested", "confirmed", "in_progress")
 class Appointment(Base):
     __tablename__ = "appointments"
     __table_args__ = (
+        UniqueConstraint("id", "patient_id", "doctor_id", name="uq_appointments_id_patient_doctor"),
         CheckConstraint("end_at > start_at", name="ck_appointment_time_order"),
         CheckConstraint(
             "duration_minutes > 0 AND duration_minutes <= 1440", name="ck_appointment_duration"
@@ -91,6 +92,9 @@ class Appointment(Base):
     cancellation_reason: Mapped[str | None] = mapped_column(String(500))
     patient = relationship("PatientProfile", foreign_keys=[patient_id])
     doctor = relationship("DoctorProfile", foreign_keys=[doctor_id])
+    consultation_history = relationship(
+        "ConsultationHistory", back_populates="appointment", uselist=False, viewonly=True
+    )
 
 
 class AppointmentStatusEvent(Base):

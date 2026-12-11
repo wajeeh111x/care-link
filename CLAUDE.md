@@ -4,8 +4,9 @@ Read and follow AGENTS.md as the canonical project requirements and development
 rules. Also read README.md, docs/PROGRESS.md and relevant docs/adr/ records before work.
 Keep project rules in AGENTS.md rather than maintaining conflicting duplicates here.
 
-- Current work is Phase 2.2 patient/doctor registration and password security only.
-  No login, JWT, frontend auth, booking, RAG or AI; no Docker or WSL.
+- Current work follows the active scope in AGENTS.md and docs/PROGRESS.md. Continue
+  from verified Phase 5.1; prioritize pending Day 05/06 features and avoid repeating
+  completed authentication, appointment or history-model work.
 - Windows/PowerShell, Python 3.12.10, Node.js 24; reuse the root .venv.
 - Synthetic patient data only. Zero budget. No paid services or GitHub push.
 - Groq API free tier is the sole MVP LLM provider; model remains configurable.
@@ -13,24 +14,37 @@ Keep project rules in AGENTS.md rather than maintaining conflicting duplicates h
   references. Read them for exact details; never publish extracts or secrets.
 - User instructions override source-document proposals. Track actual completion,
   limitations and future phase gates in docs/PROGRESS.md; record decisions in ADRs.
+- CareLink is a training/portfolio functional demonstration, not commercial delivery.
+  Use synthetic patient data only. Combine related phases, minimize token use, run
+  essential feature tests, defer documented non-critical security blockers during
+  local development, and preserve authentication, patient isolation and secrets.
+- Never expose credentials. Address serious vulnerabilities before public demo use.
+- No GitHub push without permission; no paid services or unapproved resource creation.
 - Follow the PowerShell inspection commands in AGENTS.md. Backend commands are in README.md.
 
-Frontend decision: Astro 5 only, Node SSR, strict TypeScript and Tailwind. Do not install React, Next.js, Vue, Svelte or shadcn/ui. This supersedes all React/island/fallback proposals above and in the brief. Phase 2.2 authorizes patient/doctor registration and password hashing; automated database tests use carelink_test only. Follow the current authorized scope.
+Frontend decision: Astro 5 only, Node SSR, strict TypeScript and Tailwind. Do not
+install React, Next.js, Vue, Svelte or shadcn/ui. This supersedes React/island/fallback
+proposals in the brief. Authentication, appointment and Phase 5.1 history foundations
+already exist; use AGENTS.md and docs/PROGRESS.md as current status. Run database
+integration tests on `carelink_test` and migrate development after successful tests.
 
 ## Active sprint plan
 
 December 4-17, 2026 (14 calendar days, Asia/Karachi); deployment target December 17.
-Continue from verified Neon PostgreSQL 18 and Qdrant foundations. Current request
-authorizes Phase 2.2 only, not login/JWT or frontend authentication. No commit or push.
+Continue from verified Day 04 and Phase 5.1. Current priority is pending Day 05/06
+features, combining related work and avoiding duplication. No commit or push unless
+specifically requested.
 Use docs/14_DAY_SPRINT.md as the authoritative daily schedule and blocker register.
 Supervisor targets: Render backend, Vercel frontend; managed PostgreSQL and Qdrant.
 Zero cost; verify account eligibility/limits before provisioning. No paid trials,
 Docker/WSL or automatic GitHub pushes. Astro-only (version upgrade approval needed
 for existing security findings), FastAPI, Groq API free tier only.
-Prioritize complete end-to-end thin features, postponing stretch work. Tests and
-security accompany every feature. Never weaken patient isolation, citations, doctor
-approval, immutable signed reports or privacy to meet the date. If release gates
-fail, report a blocked deployment and revised plan, not a successful MVP release.
+Prioritize complete end-to-end features, postponing stretch work. Run essential
+functional and integration tests. Document and defer non-critical security findings
+during local synthetic-data development. Preserve patient isolation, credential
+protection, citations, doctor approval and immutable signed reports; address serious
+vulnerabilities before public demo use. This is not commercial delivery and uses no
+real patient data.
 
 Groq MVP rules: follow docs/adr/0006-groq-only-mvp.md. Only Groq free tier;
 LLM_MODEL configurable; GROQ_API_KEY backend-only and never committed. Keep generation

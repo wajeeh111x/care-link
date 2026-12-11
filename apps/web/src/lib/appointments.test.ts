@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, apiRequest } from './auth';
 import {
   appointmentActions,
+  appointmentActionReason,
   bookAppointment,
   bookingPayload,
   formatAppointmentTime,
@@ -36,6 +37,11 @@ const slot: Slot = {
   scheduling_timezone: 'Asia/Karachi',
   consultation_type: 'online',
 };
+const appointmentFixture = (status: Appointment['status']): Appointment => ({
+  id: 'appointment-1', patient_id: 'patient-1', doctor_id: 'doctor-1',
+  start_at: '2026-12-09T23:00:00Z', end_at: '2026-12-10T00:00:00Z',
+  duration_minutes: 60, status, consultation_type: 'online',
+});
 
 beforeEach(() => mockedRequest.mockReset());
 
@@ -82,10 +88,15 @@ describe('appointment API contracts and calendar behavior', () => {
       status, consultation_type: 'online',
     });
     expect(appointmentActions(appointment('requested'))).toEqual(['confirm', 'cancel']);
-    expect(appointmentActions(appointment('confirmed'), Date.parse('2026-12-09T23:30:00Z'))).toEqual(['start', 'cancel']);
-    expect(appointmentActions(appointment('confirmed'), Date.parse('2026-12-10T00:00:00Z'))).toEqual(['start', 'cancel', 'no-show']);
+    expect(appointmentActions(appointment('confirmed'), Date.parse('2026-12-09T22:30:00Z'))).toEqual(['cancel']);
+    expect(appointmentActions(appointment('confirmed'), Date.parse('2026-12-10T00:00:00Z'))).toEqual(['cancel', 'no-show']);
     expect(appointmentActions(appointment('in_progress'))).toEqual(['complete']);
     expect(appointmentActions(appointment('completed'))).toEqual([]);
+  });
+
+  it('explains why start is unavailable outside the scheduled window', () => {
+    const reason = appointmentActionReason(appointmentFixture('confirmed'), 'start', Date.parse('2026-12-09T22:30:00Z'));
+    expect(reason).toContain('Start is available at');
   });
 
   it('formats appointments in the requested scheduling timezone', () => {

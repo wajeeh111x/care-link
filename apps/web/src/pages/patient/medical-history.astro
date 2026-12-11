@@ -1,0 +1,11 @@
+---
+import WorkspaceLayout from "../../layouts/WorkspaceLayout.astro";
+---
+<WorkspaceLayout title="Medical history" role="patient">
+  <p class="muted">Your structured history, consultation timeline and active record overview.</p>
+  <p><a class="button secondary" href="/patient/records">Open consultation history and health timeline</a></p>
+  <p id="history-status" class="status-panel" role="status">Loading your records…</p>
+  <div class="glass-panel records-panel"><div class="records-toolbar"><nav id="history-tabs" class="record-actions" aria-label="History categories"></nav><button id="add-record" type="button">Add record</button></div><div id="history-overview" class="record-list"></div><div id="history-list" class="record-list"></div></div>
+  <dialog id="history-dialog" class="appointment-dialog"><form id="history-form" class="records-form"><button id="close-history" type="button" class="secondary">Close</button><label>Category<select name="kind" id="form-kind"><option value="condition">Condition</option><option value="allergy">Allergy</option><option value="medication">Medication</option><option value="surgery">Surgery</option><option value="family">Family history</option><option value="lifestyle">Lifestyle</option><option value="vaccination">Vaccination</option></select></label><label>Name<input name="name" required maxlength="200" /></label><label>Details<textarea name="details"></textarea></label><div id="allergy-fields" hidden><label>Severity<select name="severity"><option>mild</option><option>moderate</option><option>severe</option><option>life_threatening</option><option>unknown</option></select></label><label>Reaction<input name="reaction" /></label></div><div id="medication-fields" hidden><label>Status<select name="medication_status"><option>current</option><option>previous</option></select></label><label>Dosage<input name="dosage" /></label><label>Frequency<input name="frequency" /></label></div><div class="records-row"><label>Start date<input name="start_date" type="date" /></label><label>End date<input name="end_date" type="date" /></label></div><button id="save-history" type="submit">Save record</button></form></dialog>
+</WorkspaceLayout>
+<script src="../../scripts/medical-history.ts"></script>

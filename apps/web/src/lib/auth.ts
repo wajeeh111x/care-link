@@ -7,6 +7,7 @@ function getApiUrl(): string {
   if (!url) throw new Error("API URL is not configured");
   return url.replace(/\/+$/, "");
 }
+export const getApiBaseUrl = (): string => getApiUrl();
 
 export type UserRole = "patient" | "doctor" | "admin";
 
@@ -37,6 +38,7 @@ let refreshPromise: Promise<void> | null = null;
 let sessionRestore: Promise<AuthUser> | null = null;
 let currentUser: AuthUser | null = null;
 let signInRedirectStarted = false;
+let protectedSessionPromise: Promise<AuthUser> | null = null;
 const pendingTokenRequests = new Map<string, (token: string | null, expiresAt: number | null) => void>();
 const refreshChannel =
   typeof window !== "undefined" && typeof BroadcastChannel !== "undefined"
@@ -112,7 +114,7 @@ async function requestTokenFromOtherTabs(): Promise<boolean> {
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers);
-  if (options.body) headers.set("Content-Type", "application/json");
+  if (typeof options.body === "string") headers.set("Content-Type", "application/json");
   const response = await fetch(`${getApiUrl()}${path}`, {
     ...options,
     credentials: "include",
@@ -152,8 +154,14 @@ async function refreshWithBrowserLock(): Promise<void> {
 export async function refresh(): Promise<void> {
   if (refreshPromise) return refreshPromise;
   refreshPromise = refreshWithBrowserLock().catch((error: unknown) => {
-    accessToken = null;
-    accessTokenExpiresAt = 0;
+    // A transient network/database failure must not discard a still-valid local
+    // access token. Clear state only when the refresh cookie was genuinely
+    // rejected or revoked.
+    if (error instanceof ApiError && error.status === 401) {
+      accessToken = null;
+      accessTokenExpiresAt = 0;
+      currentUser = null;
+    }
     throw error;
   });
   try {
@@ -217,21 +225,29 @@ export function restoreSession(): Promise<AuthUser> {
   return sessionRestore;
 }
 
-export async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
+/** Single entry point for every protected page and API request. */
+export function initializeProtectedSession(): Promise<AuthUser> {
+  if (!protectedSessionPromise) {
+    protectedSessionPromise = restoreSession().finally(() => { protectedSessionPromise = null; });
+  }
+  return protectedSessionPromise;
+}
+
+async function authenticatedRequest<T>(path: string, options: RequestInit, decode: (response: Response) => Promise<T>): Promise<T> {
   try {
-    await restoreSession();
+    await initializeProtectedSession();
     const makeOptions = (): RequestInit => {
       const headers = new Headers(options.headers);
       headers.set("Authorization", `Bearer ${accessToken}`);
       return { ...options, headers };
     };
     try {
-      return await request<T>(path, makeOptions());
+      return await requestDecoded(path, makeOptions(), decode);
     } catch (error) {
       if (!(error instanceof ApiError) || error.status !== 401) throw error;
       clearLocalSession();
       await refresh();
-      return await request<T>(path, makeOptions());
+      return await requestDecoded(path, makeOptions(), decode);
     }
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
@@ -241,6 +257,51 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
     }
     throw error;
   }
+}
+
+async function requestDecoded<T>(path: string, options: RequestInit, decode: (response: Response) => Promise<T>): Promise<T> {
+  const headers = new Headers(options.headers);
+  if (typeof options.body === "string") headers.set("Content-Type", "application/json");
+  const response = await fetch(`${getApiUrl()}${path}`, {
+    ...options, headers, credentials: "include", cache: "no-store",
+    signal: options.signal ?? AbortSignal.timeout(15_000),
+  });
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    throw new ApiError(typeof error.detail === "string" ? error.detail : "Request failed", response.status);
+  }
+  return decode(response);
+}
+
+export function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
+  return authenticatedRequest(path, options, async response => {
+    if (response.status === 204) return undefined as T;
+    return response.json() as Promise<T>;
+  });
+}
+
+export function apiDownload(path: string): Promise<Blob> {
+  return authenticatedRequest(path, {}, response => response.blob());
+}
+
+export async function apiStream(path: string, options: RequestInit = {}): Promise<Response> {
+  await initializeProtectedSession();
+  const send = () => fetch(`${getApiUrl()}${path}`, {
+    ...options,
+    credentials: "include",
+    cache: "no-store",
+    headers: { ...Object.fromEntries(new Headers(options.headers)), Authorization: `Bearer ${accessToken}` },
+  });
+  let response = await send();
+  if (response.status === 401) {
+    await refresh();
+    response = await send();
+  }
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    throw new ApiError(typeof error.detail === "string" ? error.detail : "Request failed", response.status);
+  }
+  return response;
 }
 
 export function publicApiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {

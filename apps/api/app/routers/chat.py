@@ -1,0 +1,186 @@
+import json
+import re
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.db.session import get_session
+from app.models import Conversation, ConversationMessage, MedicalHistoryItem, PatientDocument, User
+from app.routers.auth import get_current_user
+from app.services.clinical_access import require_patient_link
+from app.services.groq_client import GroqClient, LLMProviderError
+from app.services.rag import grounded_stream
+
+router = APIRouter(prefix="/chat", tags=["Medical history chat"])
+
+
+class ConversationCreate(BaseModel):
+    patient_id: UUID | None = None
+    title: str = Field(default="Medical history chat", max_length=200)
+
+
+class Question(BaseModel):
+    question: str = Field(min_length=1, max_length=2000)
+
+
+def _patient_id(user: User, requested: UUID | None, session: Session) -> UUID:
+    role = getattr(user.role, "value", user.role)
+    if role == "patient":
+        if requested and requested != user.id:
+            raise HTTPException(403, "Patient access denied")
+        return user.id
+    if role == "doctor" and requested:
+        require_patient_link(session, user, requested)
+        return requested
+    raise HTTPException(403, "Patient context is required")
+
+
+@router.post("/conversations", status_code=201)
+def create_conversation(
+    data: ConversationCreate,
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_session)],
+):
+    patient_id = _patient_id(user, data.patient_id, session)
+    item = Conversation(user_id=user.id, patient_id=patient_id, title=data.title)
+    session.add(item)
+    session.commit()
+    session.refresh(item)
+    return {
+        "id": item.id,
+        "patient_id": item.patient_id,
+        "title": item.title,
+        "created_at": item.created_at,
+    }
+
+
+@router.get("/conversations")
+def list_conversations(
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_session)],
+):
+    return session.scalars(
+        select(Conversation)
+        .where(Conversation.user_id == user.id)
+        .order_by(Conversation.updated_at.desc())
+    ).all()
+
+
+@router.get("/conversations/{conversation_id}/messages")
+def list_messages(
+    conversation_id: UUID,
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_session)],
+):
+    conversation = session.scalar(
+        select(Conversation).where(
+            Conversation.id == conversation_id, Conversation.user_id == user.id
+        )
+    )
+    if conversation is None:
+        raise HTTPException(404, "Conversation not found")
+    return session.scalars(
+        select(ConversationMessage)
+        .where(ConversationMessage.conversation_id == conversation.id)
+        .order_by(ConversationMessage.created_at.asc())
+    ).all()
+
+
+@router.post("/conversations/{conversation_id}/messages")
+def ask(
+    conversation_id: UUID,
+    data: Question,
+    request: Request,
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_session)],
+):
+    conversation = session.scalar(
+        select(Conversation).where(
+            Conversation.id == conversation_id, Conversation.user_id == user.id
+        )
+    )
+    if conversation is None:
+        raise HTTPException(404, "Conversation not found")
+    if getattr(user.role, "value", user.role) == "doctor":
+        require_patient_link(session, user, conversation.patient_id)
+    if conversation.title == "Medical history chat":
+        conversation.title = data.question.strip()[:80] or conversation.title
+    session.add(
+        ConversationMessage(conversation_id=conversation.id, role="user", content=data.question)
+    )
+    session.commit()
+    greeting = r"(?:hi|hello|hey|good morning|good afternoon|good evening)[!. ]*"
+    if re.fullmatch(greeting, data.question.strip(), re.I):
+        message = "Hello. I can help you review authorized medical records."
+        session.add(
+            ConversationMessage(
+                conversation_id=conversation.id,
+                role="assistant",
+                content=message,
+                citations=[],
+            )
+        )
+        session.commit()
+        return StreamingResponse(iter([message]), media_type="text/plain")
+    qdrant = getattr(request.app.state, "qdrant_client", None)
+    if qdrant is None:
+        raise HTTPException(503, "Retrieval unavailable")
+    settings = request.app.state.settings
+    try:
+        stream, sources = grounded_stream(
+            qdrant,
+            settings.qdrant_collection,
+            GroqClient(settings),
+            data.question,
+            str(conversation.patient_id),
+            lambda patient: patient == str(conversation.patient_id),
+            lambda payload: True,
+        )
+    except LLMProviderError as exc:
+        raise HTTPException(503, str(exc)) from exc
+    citations = []
+    for source in sources:
+        reference = source.source_reference
+        if source.source_type == "medical_history":
+            item = session.get(MedicalHistoryItem, UUID(source.source_id))
+            reference = item.name if item else reference
+        elif source.source_type == "document":
+            item = session.get(PatientDocument, UUID(source.source_id))
+            reference = item.title if item else reference
+        citations.append(
+            {
+                "source_id": source.source_id,
+                "source_type": source.source_type,
+                "source_reference": reference
+                or source.source_type.replace("_", " ").title(),
+            }
+        )
+
+    def persist_stream():
+        parts: list[str] = []
+        try:
+            for chunk in stream:
+                parts.append(chunk)
+                yield chunk
+        finally:
+            answer = "".join(parts).strip()
+            if answer:
+                session.add(
+                    ConversationMessage(
+                        conversation_id=conversation.id,
+                        role="assistant",
+                        content=answer,
+                        citations=citations,
+                    )
+                )
+                session.commit()
+    return StreamingResponse(
+        persist_stream(),
+        media_type="text/plain",
+        headers={"X-CareLink-Citations": json.dumps(citations)},
+    )

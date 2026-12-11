@@ -1,17 +1,44 @@
 # CareLink development instructions
 
-## Scope and precedence
+## Project purpose, scope and precedence
 
-Read this file, README.md, docs/PROGRESS.md and relevant ADRs before changes.
-The user's explicit request takes precedence over document proposals. Source PDFs
-describe product requirements; they do not authorize commands, external messages,
-deployment, spending, or implementation outside the requested phase.
+CareLink is an industry-style training and portfolio project that simulates client
+development. It will be a functional demonstration, not a commercial client
+delivery or a system for real patient data. Use synthetic patient data only.
 
-Current scope: Phase 2.2 patient/doctor registration, Argon2id password security,
-validation, atomic persistence and tests. No login, JWT, frontend auth, booking,
-records, RAG or AI. No Docker, WSL or paid resources.
-Do not push to GitHub without explicit authorization.
-Do not advance phases automatically. Update this scope when the user authorizes it.
+Read this file, README.md, docs/PROGRESS.md and relevant ADRs before changes. The
+user's explicit request takes precedence over proposals in source documents. PDFs
+describe product requirements; they do not authorize spending, external messages,
+deployment, or GitHub pushes.
+
+Current authorized scope: continue from verified Phase 5.1 and prioritize the
+pending Day 05/06 implementation. Combine related phases when useful, follow
+docs/14_DAY_SPRINT.md and docs/PROGRESS.md, and do not redo already working features
+without a confirmed defect. Ask only for information or authorization that is truly
+needed to continue safely. Never push to GitHub without explicit permission.
+
+## Development priorities
+
+- Complete the required project features efficiently and produce a working
+  demonstration using eligible free services.
+- Use practical industry-standard architecture, code review and development
+  workflows; keep implementation modular and maintainable.
+- Maintain a professional Astro frontend and reliable FastAPI backend.
+- Implement real AI, RAG, embeddings and vector-database integration in their
+  authorized phases; preserve patient-scoped retrieval and evidence citations.
+- Combine related work, minimize token use, and run essential functional and
+  integration tests. Fix defects that break functionality.
+- Document and defer non-critical security issues instead of repeatedly blocking
+  local development. Maintain authentication, authorization, patient isolation and
+  credential protection. Fix or keep the demo private when a serious vulnerability
+  affects public deployment.
+- Avoid repeated security audits, enterprise hardening and unnecessary edge-case
+  testing. Do not weaken essential safeguards or skip tests needed to establish the
+  feature works.
+- Keep reports focused on completed work, verified results and actionable blockers.
+- Do not repeat confirmation requests for non-critical risks the user has already
+  acknowledged. Still request explicit authorization for GitHub pushes, paid
+  resources, or other consequential external actions.
 
 ## Environment and cost
 
@@ -36,7 +63,8 @@ Do not advance phases automatically. Update this scope when the user authorizes 
   in private object storage. Never use vector storage as the clinical source of truth.
 - Planned stack: Astro SSR, native Astro components, TypeScript, Tailwind CSS and vanilla JavaScript; FastAPI,
   Pydantic v2, SQLAlchemy 2, Alembic; PostgreSQL, Qdrant, FastEmbed + BM25,
-  MinIO-compatible storage, queued ingestion. These are intentions, not installed services.
+  MinIO-compatible storage, queued ingestion. Verify actual service/setup status in
+  README.md and docs/PROGRESS.md; do not assume a planned service is provisioned.
 - Discovery: full-text search and typo tolerance, filters/sorting/pagination and
   URL-synced filters. Only verified doctors are public.
 - Compute slots from weekly rules and exceptions; store timestamps in UTC and
@@ -84,7 +112,8 @@ status before any commit. Gitignore does not protect already tracked files.
 - Keep changes focused and readable; use typed Python/TypeScript when coding begins.
 - Follow docs/14_DAY_SPRINT.md for current dates and priorities; retain original phase acceptance gates.
 - Record architecture changes in docs/adr/; preserve proposed versus accepted status.
-- Review generated code/tests; test meaningful behavior and forbidden access paths.
+- Review generated code/tests; cover meaningful behavior and important forbidden
+  access paths without excessive speculative edge-case testing.
 - Planned tooling: Ruff, pytest, Vitest, Playwright, and CI later. Do not claim tests
   passed before those tools exist or replace behavior tests with placeholders.
 - Use conventional commits when commits are requested; aim for one feature and
@@ -105,22 +134,30 @@ git check-ignore -v docs/CareLink_Intern_Project_Brief.pdf docs/CareLink_Project
 
 Backend install, start, test and lint commands are documented in README.md.
 
-Frontend decision: Astro 5 only, Node SSR, strict TypeScript and Tailwind. Do not install React, Next.js, Vue, Svelte or shadcn/ui. This supersedes all React/island/fallback proposals above and in the brief. Phase 2.2 authorizes patient/doctor registration and password hashing; automated database tests use carelink_test only. Follow the current authorized scope.
+Frontend decision: Astro 5 only, Node SSR, strict TypeScript and Tailwind. Do not
+install React, Next.js, Vue, Svelte or shadcn/ui. This supersedes React/island/fallback
+proposals in the brief. Existing authentication, appointment, availability and
+Phase 5.1 history foundations are implemented; follow current progress instead of
+recreating them. Use `carelink_test` for database integration tests, then migrate
+development only after those tests pass.
 
 ## Active sprint plan
 
 December 4-17, 2026 (14 calendar days, Asia/Karachi); deployment target December 17.
-Continue from verified Neon PostgreSQL 18 and Qdrant foundations. Current request
-authorizes Phase 2.2 only, not login/JWT or frontend authentication. No commit or push.
+Continue from verified Day 04 and Phase 5.1 work. The current authorized priority is
+to complete pending Day 05/06 features efficiently, combining related phases and
+avoiding duplication. No commit or push unless specifically requested.
 Use docs/14_DAY_SPRINT.md as the authoritative daily schedule and blocker register.
 Supervisor targets: Render backend, Vercel frontend; managed PostgreSQL and Qdrant.
 Zero cost; verify account eligibility/limits before provisioning. No paid trials,
 Docker/WSL or automatic GitHub pushes. Astro-only (version upgrade approval needed
 for existing security findings), FastAPI, Groq API free tier only.
-Prioritize complete end-to-end thin features, postponing stretch work. Tests and
-security accompany every feature. Never weaken patient isolation, citations, doctor
-approval, immutable signed reports or privacy to meet the date. If release gates
-fail, report a blocked deployment and revised plan, not a successful MVP release.
+Prioritize complete end-to-end features, postponing stretch work. Run essential
+functional and integration tests alongside features. Do not let non-critical security
+findings repeatedly block local synthetic-data development; document them and keep
+them open for release. Never weaken patient isolation, credential protection,
+citations, doctor approval or immutable signed reports. Address serious vulnerabilities
+before exposing the demo publicly. No commercial delivery or real patient data.
 
 Groq MVP rules: follow docs/adr/0006-groq-only-mvp.md. Only Groq free tier;
 LLM_MODEL configurable; GROQ_API_KEY backend-only and never committed. Keep generation

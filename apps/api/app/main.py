@@ -1,5 +1,6 @@
 """Application factory and Uvicorn entry point."""
 
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 
@@ -15,11 +16,14 @@ from app.routers.admin_doctors import router as admin_doctors_router
 from app.routers.appointments import router as appointments_router
 from app.routers.auth import router as auth_router
 from app.routers.availability import router as availability_router
+from app.routers.chat import router as chat_router
 from app.routers.doctors import router as doctors_router
 from app.routers.health import router as health_router
+from app.routers.patient_records import router as patient_records_router
 from app.routers.readiness import router as readiness_router
 from app.routers.registration import router as registration_router
 from app.routers.vector_health import router as vector_router
+from app.services.indexing_jobs import process_pending_jobs, process_qdrant_job
 from app.services.vector_store import build_qdrant_client
 
 database_logger = logging.getLogger("carelink.database")
@@ -38,9 +42,29 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.session_factory = session_factory(engine) if engine else None
         client = build_qdrant_client(settings)
         app.state.qdrant_client = client
+        worker_task = None
+        async def indexing_worker():
+            while True:
+                def run_batch():
+                    if app.state.session_factory is None or client is None:
+                        return (0, 0)
+                    with app.state.session_factory() as worker_session:
+                        return process_pending_jobs(
+                            worker_session,
+                            lambda job: process_qdrant_job(
+                                worker_session, job, client, settings.qdrant_collection
+                            ),
+                        )
+                await asyncio.to_thread(run_batch)
+                await asyncio.sleep(settings.indexing_worker_interval)
+        if settings.indexing_worker_enabled and client is not None and engine is not None:
+            worker_task = asyncio.create_task(indexing_worker())
         try:
             yield
         finally:
+            if worker_task is not None:
+                worker_task.cancel()
+                await asyncio.gather(worker_task, return_exceptions=True)
             if client is not None:
                 client.close()
             if engine:
@@ -81,6 +105,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         appointments_router,
         doctors_router,
         admin_doctors_router,
+        patient_records_router,
+        chat_router,
     ):
         app.include_router(router, prefix="/api/v1")
     return app

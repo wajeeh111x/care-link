@@ -11,20 +11,21 @@ const label=role==="patient"?"Find a specialist":role==="doctor"?"Professional p
   <aside class="workspace-sidebar">
     <a class="brand" href="/"><Icon/> CareLink<span class="brand-dot"></span></a>
     <p class="eyebrow">YOUR WORKSPACE</p>
-    <nav aria-label="Workspace"><a href={`/${role}/dashboard`}><Icon name="grid"/> Overview</a><a class:list={[{selected:Astro.url.pathname===destination}]} href={destination}><Icon name="shield"/>{label}</a>{role === 'patient' && <a href="/patient/appointments">Appointments</a>}{role === 'doctor' && <><a href="/doctor/appointments">Appointments</a><a href="/doctor/availability">Availability</a></>}</nav>
+    <nav aria-label="Workspace"><a href={`/${role}/dashboard`}><Icon name="grid"/> Overview</a><a class:list={[{selected:Astro.url.pathname===destination}]} href={destination}><Icon name="shield"/>{label}</a>{role === 'patient' && <><a href="/patient/appointments">Appointments</a><a href="/patient/medical-history">Medical history</a><a href="/patient/documents">Documents</a><a href="/patient/ai-chat">AI medical history</a></>}{role === 'doctor' && <><a href="/doctor/appointments">Appointments</a><a href="/doctor/availability">Availability</a><a href="/doctor/patient-records">Patient records</a><a href="/doctor/ai-chat">Patient history AI</a></>}</nav>
     <div class="sidebar-note"><span class="badge">Development preview</span><p>Connected care starts with a clearer picture.</p><small>Synthetic data only</small></div>
   </aside>
   <div class="workspace-body">
     <header class="workspace-top"><span>Workspace <span class="muted"> / {title}</span></span><a href={`/${role}/dashboard`} class="badge">{role} account</a></header>
-    <main id="main" class="workspace-content" data-required-role={role}><p class="eyebrow">CARELINK / {role}</p><h1>{title}</h1><slot/><p class="muted"><a href="/login">Sign in to your account</a></p></main>
+    <main id="main" class="workspace-content" data-required-role={role}><p class="eyebrow">CARELINK / {role}</p><h1>{title}</h1><slot/><p id="workspace-signin" class="muted" hidden><a href="/login">Sign in to your account</a></p></main>
     <footer class="workspace-footer">CareLink · Thoughtfully connected care <a href="/">Back to home</a></footer>
   </div>
 </div>
 </BaseLayout>
 <script>
-  import { restoreSession } from '../lib/auth';
+  import { initializeProtectedSession } from '../lib/auth';
   try {
-    const user = await restoreSession();
+    const user = await initializeProtectedSession();
+    document.querySelector<HTMLElement>('#workspace-signin')?.remove();
     const role = document.querySelector<HTMLElement>('#main')?.dataset.requiredRole;
     if (role && user.role !== role) {
       window.location.assign(`/${user.role}/dashboard`);

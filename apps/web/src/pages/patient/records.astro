@@ -1,0 +1,42 @@
+---
+import WorkspaceLayout from "../../layouts/WorkspaceLayout.astro";
+---
+<WorkspaceLayout title="Medical records" role="patient">
+  <p class="muted">Manage your synthetic health history and private documents. Only you and verified doctors linked to your care can access these records.</p>
+  <p id="records-status" role="status" aria-live="polite" class="status-panel">Restoring your secure session…</p>
+  <div class="records-grid">
+    <section class="glass-panel records-panel">
+      <h2>Health history</h2>
+      <form id="history-form" class="records-form">
+        <label>Record type<select name="kind" id="history-kind" required><option value="condition">Condition</option><option value="allergy">Allergy</option><option value="medication">Medication</option><option value="surgery">Surgery</option><option value="family">Family history</option><option value="lifestyle">Lifestyle</option><option value="vaccination">Vaccination</option></select></label>
+        <label>Name<input name="name" maxlength="200" required placeholder="e.g. Seasonal allergy" /></label>
+        <label>Notes<textarea name="details" maxlength="4000" placeholder="Optional details"></textarea></label>
+        <div id="allergy-fields" hidden><label>Severity<select name="severity"><option value="mild">Mild</option><option value="moderate">Moderate</option><option value="severe">Severe</option><option value="life_threatening">Life threatening</option><option value="unknown">Unknown</option></select></label><label>Reaction<input name="reaction" maxlength="500" /></label></div>
+        <div id="medication-fields" hidden><label>Medication status<select name="medication_status"><option value="current">Current</option><option value="previous">Previous</option></select></label><label>Dosage<input name="dosage" maxlength="160" /></label><label>Frequency<input name="frequency" maxlength="160" /></label></div>
+        <div class="records-row"><label>Start date<input name="start_date" type="date" /></label><label>End date<input name="end_date" type="date" /></label></div>
+        <button type="submit">Add record</button>
+      </form>
+      <div id="history-list" class="record-list" aria-live="polite"><div class="skeleton"></div></div>
+    </section>
+    <section class="glass-panel records-panel">
+      <h2>Private documents</h2>
+      <p class="muted">PDF, JPEG and PNG · maximum size set by the service</p>
+      <form id="document-form" class="records-form">
+        <label>Document title<input name="title" maxlength="200" required /></label>
+        <label>File<input name="file" type="file" accept="application/pdf,image/jpeg,image/png" required /></label>
+        <button type="submit">Upload document</button>
+      </form>
+      <div id="document-list" class="record-list" aria-live="polite"><div class="skeleton"></div></div>
+      <h2 class="timeline-heading">Health timeline</h2>
+      <div id="timeline-list" class="record-list" aria-live="polite"><div class="skeleton"></div></div>
+      <h2 class="timeline-heading">Consultation history</h2>
+      <div id="consultation-list" class="record-list" aria-live="polite"><div class="skeleton"></div></div>
+    </section>
+  </div>
+</WorkspaceLayout>
+<script>
+  import "../../scripts/patient-records";
+</script>
+<style>
+  .records-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.2rem;margin-top:1.3rem}.records-panel{min-width:0}.records-panel h2{font-size:1.4rem;margin:.2rem 0 1rem}.records-form{display:grid;gap:.5rem;padding:1rem;background:#081323aa;border:1px solid #ffffff12;border-radius:14px}.records-form button{justify-self:start;margin:.4rem 0}.records-form [hidden]{display:none}.records-row,#allergy-fields,#medication-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem}.record-list{display:grid;gap:.65rem;margin-top:1rem}.record-card{padding:1rem;border:1px solid #ffffff16;background:#ffffff04;border-radius:12px}.record-card h3{font-size:1rem;margin:0 0 .4rem}.record-card p{font-size:.82rem;margin:.35rem 0}.record-actions{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.6rem}.record-actions button{padding:.45rem .7rem;font-size:.75rem}.timeline-heading{margin-top:2rem!important;padding-top:1.2rem;border-top:1px solid #ffffff15}.empty-state{padding:1rem;border:1px dashed #ffffff24;border-radius:12px;color:#9cb0c5;font-size:.85rem}.record-meta{font-size:.72rem;color:#94adc5}.record-card button.secondary{padding:.45rem .7rem;font-size:.75rem}@media(max-width:850px){.records-grid{grid-template-columns:1fr}}@media(max-width:520px){.records-row,#allergy-fields,#medication-fields{grid-template-columns:1fr}}
+</style>

@@ -40,7 +40,10 @@ NO_CACHE = {
 
 
 def secure_cookie(request: Request) -> bool:
-    return request.app.state.settings.app_env != "development"
+    # Base cookie security on the actual transport. This keeps local HTTP
+    # development usable even when APP_ENV is inherited as production, while
+    # every HTTPS deployment still receives Secure/SameSite=None cookies.
+    return request.url.scheme == "https"
 
 
 def unauthorized() -> HTTPException:

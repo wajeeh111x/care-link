@@ -1,0 +1,8 @@
+---
+import WorkspaceLayout from "../../layouts/WorkspaceLayout.astro";
+---
+<WorkspaceLayout title="Documents" role="patient">
+  <p class="muted">Upload and manage private synthetic records. Scanned PDFs are marked for review.</p><p id="document-status" class="status-panel" role="status">Loading documents…</p>
+  <section class="glass-panel records-panel"><form id="document-upload" class="records-form"><label>Title<input name="title" required maxlength="200" /></label><label>Category<select name="category"><option>clinical</option><option>lab</option><option>prescription</option><option>other</option></select></label><label>File<input name="file" type="file" accept="application/pdf,image/png,image/jpeg" required /></label><button>Upload document</button></form><input id="document-search" placeholder="Search documents" aria-label="Search documents" /><div id="documents" class="record-list"></div></section>
+</WorkspaceLayout>
+<script src="../../scripts/patient-documents.ts"></script>

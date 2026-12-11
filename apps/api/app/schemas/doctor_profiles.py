@@ -1,3 +1,4 @@
+from datetime import datetime
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
@@ -74,3 +75,11 @@ class PublicDoctorDirectory(BaseModel):
     page: int
     page_size: int
     total: int
+
+
+class LinkedPatient(BaseModel):
+    patient_id: UUID
+    full_name: str
+    latest_appointment_at: datetime
+    latest_appointment_id: UUID
+    latest_appointment_status: str

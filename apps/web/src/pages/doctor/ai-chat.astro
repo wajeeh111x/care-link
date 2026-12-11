@@ -1,0 +1,6 @@
+---
+import WorkspaceLayout from "../../layouts/WorkspaceLayout.astro";
+const patientId = Astro.url.searchParams.get("patient_id") ?? "";
+---
+<WorkspaceLayout title="Patient history AI" role="doctor"><div data-role="doctor" class="chat-layout"><aside class="glass-panel"><label>Authorized patient ID<input id="patient-context" value={patientId} readonly /></label><button id="new-chat" type="button">New patient chat</button><div id="chat-history" class="record-list"></div></aside><section class="glass-panel chat-panel"><p id="chat-status" role="status">Loading authorized conversations…</p><div id="chat-messages" class="chat-messages"></div><p class="muted">Only patients linked to your appointments are available.</p><form id="chat-form"><textarea id="chat-input" required maxlength="2000" placeholder="Ask about this patient’s authorized records…"></textarea><button type="submit">Send</button><button id="chat-stop" type="button" hidden>Stop</button></form></section></div></WorkspaceLayout>
+<script src="../../scripts/ai-chat.ts"></script>

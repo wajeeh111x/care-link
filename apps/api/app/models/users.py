@@ -3,6 +3,7 @@
 from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
+from typing import TYPE_CHECKING
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
@@ -26,6 +27,10 @@ from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+
+if TYPE_CHECKING:
+    from app.models.documents import PatientDocument
+    from app.models.medical_history import ConsultationHistory, MedicalHistoryItem
 
 
 class UserRole(StrEnum):
@@ -111,6 +116,15 @@ class PatientProfile(Base):
     blood_group: Mapped[str | None] = mapped_column(String(3))
     emergency_contact: Mapped[str | None] = mapped_column(String(300))
     user: Mapped[User] = relationship(back_populates="patient_profile")
+    medical_history_items: Mapped[list["MedicalHistoryItem"]] = relationship(
+        back_populates="patient", passive_deletes=True
+    )
+    consultation_history: Mapped[list["ConsultationHistory"]] = relationship(
+        back_populates="patient", passive_deletes=True
+    )
+    documents: Mapped[list["PatientDocument"]] = relationship(
+        back_populates="patient", passive_deletes=True
+    )
 
 
 class DoctorProfile(Base):
@@ -169,6 +183,9 @@ class DoctorProfile(Base):
     rating_avg: Mapped[Decimal] = mapped_column(Numeric(3, 2), default=0, server_default="0")
     rating_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     user: Mapped[User] = relationship(back_populates="doctor_profile")
+    consultation_history: Mapped[list["ConsultationHistory"]] = relationship(
+        back_populates="doctor", passive_deletes=True
+    )
 
 
 class DoctorVerificationDecision(Base):

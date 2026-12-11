@@ -61,6 +61,19 @@ def test_database_diagnostic_redaction_masks_connection_urls_and_secret_fields()
     assert "password='[REDACTED]'" in safe
 
 
+def test_database_diagnostic_redaction_masks_psycopg_parameter_mapping():
+    diagnostic = (
+        "OperationalError: params={'host': 'db.example.test', "
+        "'user': 'synthetic_user', 'password': 'synthetic_psycopg_password', "
+        "'sslmode': 'require'}"
+    )
+
+    safe = redact_database_diagnostic(diagnostic)
+
+    assert "synthetic_psycopg_password" not in safe
+    assert "'password': '[REDACTED]'" in safe
+
+
 def test_database_exception_response_and_logs_do_not_include_connection_credentials(caplog):
     app = create_app(Settings(_env_file=None, database_url=""))
     database_url = "postgresql+psycopg://synthetic_user:synthetic_password@db.example.test/carelink"

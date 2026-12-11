@@ -77,7 +77,9 @@ const workspace = workspaces[role];
           <a class="nav-item active" href={`/${role}/dashboard`}><Icon name="grid"/> Overview</a>
 
           {role === "patient" && <a class="nav-item" href="/patient/doctors">Find doctors</a>}
+          {role === "patient" && <a class="nav-item" href="/patient/ai-chat">AI medical history</a>}
           {role === "doctor" && <a class="nav-item" href="/doctor/profile">Professional profile</a>}
+          {role === "doctor" && <a class="nav-item" href="/doctor/ai-chat">Patient history AI</a>}
           {role === "admin" && <a class="nav-item" href="/admin/doctors">Doctor verification</a>}
           {workspace.items.slice(1).map(item => <span class="nav-item unavailable">{item}</span>)}
         </nav>
@@ -134,7 +136,7 @@ const workspace = workspaces[role];
 
               <h3>{item}</h3>
               <strong class="stat">—</strong>
-              {((role === "patient" && item === "Find doctors") || (role === "admin" && item === "Doctor verification")) ? <a class="button secondary" href={role === "patient" ? "/patient/doctors" : "/admin/doctors"}>Open workspace</a> : <p class="muted">Upcoming · Not available yet</p>}
+              {((role === "patient" && item === "Find doctors") || (role === "patient" && item === "Medical records") || (role === "patient" && item === "Appointments") || (role === "admin" && item === "Doctor verification")) ? <a class="button secondary" href={role === "admin" ? "/admin/doctors" : item === "Find doctors" ? "/patient/doctors" : item === "Appointments" ? "/patient/appointments" : "/patient/records"}>Open workspace</a> : <p class="muted">Upcoming · Not available yet</p>}
             </article>
           ))}
         </div>

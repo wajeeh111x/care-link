@@ -14,6 +14,7 @@ from app.models import (
     Appointment,
     AppointmentStatusEvent,
     AvailabilityException,
+    ConsultationHistory,
     DoctorAvailability,
     DoctorProfile,
     User,
@@ -28,8 +29,49 @@ from app.schemas.appointments import (
     AppointmentResponse,
     AppointmentTransition,
 )
+from app.schemas.patient_records import ConsultationHistoryCreate, ConsultationHistoryResponse
 
 router = APIRouter(prefix="/appointments", tags=["Appointments"])
+
+
+@router.post(
+    "/{appointment_id}/consultation",
+    response_model=ConsultationHistoryResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_consultation_history(
+    appointment_id: UUID,
+    data: ConsultationHistoryCreate,
+    doctor: Annotated[User, Depends(require_verified_doctor)],
+    session: Annotated[Session, Depends(get_session)],
+):
+    appointment = session.scalar(
+        select(Appointment).where(
+            Appointment.id == appointment_id, Appointment.doctor_id == doctor.id
+        )
+    )
+    if appointment is None:
+        raise HTTPException(404, "Appointment not found")
+    if str(getattr(appointment.status, "value", appointment.status)) != "completed":
+        raise HTTPException(409, "Consultation history requires a completed appointment")
+    if session.scalar(
+        select(ConsultationHistory.id).where(ConsultationHistory.appointment_id == appointment_id)
+    ):
+        raise HTTPException(409, "Consultation history already exists")
+    item = ConsultationHistory(
+        appointment_id=appointment.id,
+        patient_id=appointment.patient_id,
+        doctor_id=doctor.id,
+        consulted_at=data.consulted_at or appointment.end_at,
+        reason_for_visit=data.reason_for_visit,
+        summary=data.summary,
+        recorded_by=doctor.id,
+        provenance="clinician_documented",
+    )
+    session.add(item)
+    session.commit()
+    session.refresh(item)
+    return item
 
 
 def _transition(session, appointment_id, actor, target, reason=None):

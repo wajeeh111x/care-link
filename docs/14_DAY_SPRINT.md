@@ -63,7 +63,7 @@ is planned, not already completed. Owner: developer unless supervisor is specifi
 | 3 / Dec 6 | Registration/login/refresh/logout, password hashing, restricted admin bootstrap, patient/doctor profiles and verification UI | Day 2 schema; cookie/CORS/CSRF decision | Role escalation denied; pending doctors hidden; expired/revoked tokens rejected; rate limits tested; no public admin signup |
 | 4 / Dec 7 | Patient ownership and appointment-linked access policy, audit events; verified doctor directory/profile with filters/sorting/pagination | Day 3 roles and verified profiles | Patient A cannot access B; admin lacks clinical access; unauthorized doctor denied; search hides unverified doctors; URL filters and pagination tested |
 | 5 / Dec 8 | Weekly schedules/exceptions, computed UTC slots, book/cancel/reschedule/status transitions; thin patient/doctor UI | Day 4 authorization and directory | Full booking journey works; transaction/constraint concurrency and overlapping-slot tests pass; timezone and ownership checks pass |
-| 6 / Dec 9 | Structured history/timeline, private PDF/image upload, validation and PDF text extraction | Day 5 access relationship; free private durable storage | Unauthorized download denied; size/MIME checks, scanned-file flag, private URLs; persistence survives app restart; synthetic data only |
+| 6 / Dec 9 | Structured history/timeline, private PDF/image upload, validation and PDF text extraction | Day 5 access relationship; free private durable storage | API/UI and access tests implemented; durable storage across app restart remains blocked pending a zero-cost provider; synthetic data only |
 | 7 / Dec 10 | Manual SOAP editor, draft/sign/addendum, completed-visit rule, patient signed PDF; post-visit reviews | Days 5-6 | One report per completed appointment; signed report cannot be edited; addendum audited; patient sees signed only; review limited to own completed visit |
 | 8 / Dec 11 | Managed Qdrant collection, local/free embedding feasibility, durable ingestion jobs, hashing/chunking, update/delete/reindex | Day 7 records; Qdrant credentials and embedding memory budget | Idempotent retry/rebuild from PG; source deletion reflected; no lost jobs after restart; patient_id metadata and filters mandatory |
 | 9 / Dec 12 | Patient-authorized hybrid retrieval, essential clinical context, citation mapping; initial 30+ golden Q&A corpus | Day 8 index and access rules | Missing patient filter impossible through shared retriever; cross-patient negative tests pass; hit@k measured; supervisor agrees threshold before AI acceptance |
@@ -189,7 +189,20 @@ collection-output line count; actual pytest nodes are 149. The active pytest mar
 configuration is `apps/api/pyproject.toml`. Starlette/httpx TestClient deprecation
 warnings are documented maintenance work and were not suppressed.
 
+Day 05/06 closeout remains gated by Neon-backed regression and authenticated browser
+acceptance. Medical history navigation now links to `/patient/records` for the
+consultation timeline; no database schema changes were made in this closeout.
+
 ## Day 04 checkpoint — appointment workflows (December 8-9, 2026)
+
+## Day 05/06 checkpoint — medical history, documents and clinical access
+
+Medical history APIs, private document management, appointment-authorized doctor
+records and their Astro workspaces are implemented. Frontend checks passed on
+December 11 (33 tests, strict check, lint and production build). Live backend
+verification could not run because Python/psycopg cannot resolve the configured
+Neon hostname. No fixture was created and no database data was modified; restore
+DNS/connectivity before claiming live acceptance.
 
 Phases 4.1-4.7 completed the appointment foundation, availability management and
 slot generation, patient booking, doctor/patient lifecycle and audit history, and

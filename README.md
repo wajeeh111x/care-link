@@ -15,10 +15,12 @@ Live authenticated browser acceptance, production cookie behavior, current test 
 connectivity, and credential rotation remain unconfirmed. This is a synthetic-data
 development preview, not a clinically validated healthcare product.
 
-CareLink is an AI-assisted doctor and patient platform. The Astro-only frontend uses
-native Astro components, TypeScript, Tailwind and Three.js; the FastAPI backend uses
-SQLAlchemy, Alembic and PostgreSQL. Qdrant is configured for future retrieval work;
-AI, medical records and reports are not implemented yet.
+CareLink is an AI-assisted doctor and patient portfolio/demo platform. It is not for
+commercial delivery or real patient data. The Astro-only frontend uses native Astro
+components, TypeScript, Tailwind and Three.js; the FastAPI backend uses SQLAlchemy,
+Alembic and PostgreSQL. Patient history, private document APIs, extraction and a
+timeline are implemented. Qdrant is configured for retrieval work; SOAP reports and
+AI/RAG features remain pending. See [progress](docs/PROGRESS.md) for verified scope.
 
 ## Development environment
 
@@ -51,17 +53,17 @@ carelink/
   .gitignore                Confidentiality and generated-file exclusions
   apps/
     web/
-      src/pages/            Landing, auth, workspace and appointment routes
+      src/pages/            Landing, auth, workspace, appointment and patient-record routes
       src/components/       Reusable native Astro components
-      src/lib/              Auth, doctor, availability and appointment clients
+      src/lib/              Auth, doctor, availability, appointment and records clients
       public/               Future public static assets; never private uploads
       tests/                Future frontend tests
     api/
       app/main.py           FastAPI application factory
       app/core/config.py    Pydantic Settings
-      app/routers/          Auth, doctor, admin, appointment and health APIs
-      app/services/         Auth, token and vector-store services
-      app/models/           User, profile, appointment and availability models
+      app/routers/          Auth, doctor, admin, appointment, records and health APIs
+      app/services/         Auth, token, vector-store and private-storage services
+      app/models/           User, profile, appointment, history and document models
       app/schemas/          Typed API request/response schemas
       tests/                Unit and database-backed integration tests
       pyproject.toml        Dependencies, packaging, pytest and Ruff configuration
@@ -321,6 +323,19 @@ work. Registration must not be publicly deployed until release security gates pa
 
 ## Day 04 appointments (December 8-9, 2026)
 
+## Day 05/06 medical records and documents (December 10-11, 2026)
+
+Patient history APIs cover seven categories with ownership and archive semantics.
+Private documents support PDF/PNG/JPEG validation, metadata, archive, download and
+PDF extraction status. Doctors use appointment-based clinical access. Frontend
+verification on December 11 passed check, lint, 33 tests and production build.
+Live database verification and fixture creation remain blocked by Python/psycopg
+DNS resolution for the configured Neon host; no credentials or connection strings
+were changed or printed. See the Day 05 and Day 06 reports.
+
+Medical history navigation links to the records workspace, including the read-only
+consultation timeline with doctor names, dates and available clinical details.
+
 The backend now provides doctor weekly availability and date exceptions, public
 verified-doctor slot generation, patient booking, role-scoped appointment listing,
 and doctor/patient lifecycle transitions. UTC instants are stored with the IANA
@@ -338,3 +353,9 @@ integration tests passed. The full backend regression was manually reported pass
 but no aggregate total is present in the recorded output. Migration head is
 `e7a8b9c0d123`; test/development drift checks were reported clean. Live authenticated
 browser acceptance and database connectivity must be rechecked before deployment.
+
+Day 05–08 checkpoint: medical history, private documents, FastEmbed/BM25 embeddings,
+Qdrant hybrid retrieval, Groq RAG chat, conversation persistence and the FastAPI
+lifespan indexing worker are implemented. Focused worker tests (2) and RAG/Qdrant
+tests (6) pass. The patient-record regression remains blocked during Neon isolated
+schema Alembic setup by a PostgreSQL DDL lock; it is not claimed as passing.

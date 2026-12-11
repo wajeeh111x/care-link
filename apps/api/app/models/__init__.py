@@ -6,6 +6,14 @@ from app.models.appointments import (
     ConsultationType,
     DoctorAvailability,
 )
+from app.models.documents import PatientDocument
+from app.models.conversations import Conversation, ConversationMessage
+from app.models.indexing import IndexingJob
+from app.models.medical_history import (
+    ConsultationHistory,
+    MedicalHistoryAuditEvent,
+    MedicalHistoryItem,
+)
 from app.models.refresh_sessions import RefreshSession
 from app.models.users import (
     DoctorProfile,
@@ -32,4 +40,11 @@ __all__ = [
     "AvailabilityException",
     "ConsultationType",
     "DoctorAvailability",
+    "ConsultationHistory",
+    "MedicalHistoryAuditEvent",
+    "MedicalHistoryItem",
+    "PatientDocument",
+    "Conversation",
+    "ConversationMessage",
+    "IndexingJob",
 ]

@@ -32,10 +32,26 @@ export function bookingPayload(doctorId: string, slot: Slot, consultationType: s
 export function appointmentActions(item: Appointment, now = Date.now()): AppointmentAction[] {
   if (item.status === 'requested') return ['confirm', 'cancel'];
   if (item.status === 'confirmed') {
-    return ['start', 'cancel', ...(now >= new Date(item.end_at).getTime() ? ['no-show' as const] : [])];
+    const start = new Date(item.start_at).getTime();
+    const end = new Date(item.end_at).getTime();
+    return [
+      ...(now >= start && now < end ? ['start' as const] : []),
+      'cancel',
+      ...(now >= end ? ['no-show' as const] : []),
+    ];
   }
   if (item.status === 'in_progress') return ['complete'];
   return [];
+}
+
+export function appointmentActionReason(item: Appointment, action: AppointmentAction, now = Date.now()): string | undefined {
+  if (item.status === 'confirmed' && action === 'start') {
+    const start = new Date(item.start_at).getTime();
+    const end = new Date(item.end_at).getTime();
+    if (now < start) return `Start is available at ${formatAppointmentTime(item.start_at, Intl.DateTimeFormat().resolvedOptions().timeZone)}.`;
+    if (now >= end) return 'The scheduled consultation window has ended; start is no longer available.';
+  }
+  return undefined;
 }
 
 export function isBookingConflict(error: unknown): boolean {

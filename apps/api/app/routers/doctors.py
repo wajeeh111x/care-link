@@ -6,17 +6,60 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core.permissions import require_doctor
+from app.core.permissions import require_doctor, require_verified_doctor
 from app.db.session import get_session
-from app.models import DoctorProfile, User, UserRole, VerificationStatus
+from app.models import (
+    Appointment,
+    DoctorProfile,
+    PatientProfile,
+    User,
+    UserRole,
+    VerificationStatus,
+)
 from app.schemas.doctor_profiles import (
     DoctorProfileResponse,
     DoctorProfileUpdate,
+    LinkedPatient,
     PublicDoctorDirectory,
     PublicDoctorProfile,
 )
 
 router = APIRouter(prefix="/doctors", tags=["Doctor profiles"])
+
+
+@router.get("/me/patients", response_model=list[LinkedPatient])
+def list_linked_patients(
+    doctor: Annotated[User, Depends(require_verified_doctor)],
+    session: Annotated[Session, Depends(get_session)],
+    q: str | None = Query(default=None, max_length=100),
+):
+    query = (
+        select(PatientProfile.user_id, PatientProfile.full_name, func.max(Appointment.start_at))
+        .join(Appointment, Appointment.patient_id == PatientProfile.user_id)
+        .where(Appointment.doctor_id == doctor.id)
+        .group_by(PatientProfile.user_id, PatientProfile.full_name)
+        .order_by(PatientProfile.full_name)
+    )
+    if q:
+        query = query.where(func.lower(PatientProfile.full_name).contains(q.lower()))
+    patients = []
+    for row in session.execute(query).all():
+        latest = session.scalar(
+            select(Appointment)
+            .where(Appointment.doctor_id == doctor.id, Appointment.patient_id == row[0])
+            .order_by(Appointment.start_at.desc())
+            .limit(1)
+        )
+        patients.append(
+            LinkedPatient(
+                patient_id=row[0],
+                full_name=row[1],
+                latest_appointment_at=row[2],
+                latest_appointment_id=latest.id,
+                latest_appointment_status=str(getattr(latest.status, "value", latest.status)),
+            )
+        )
+    return patients
 
 
 def public_statement():

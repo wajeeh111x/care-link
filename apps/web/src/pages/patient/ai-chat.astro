@@ -1,0 +1,5 @@
+---
+import WorkspaceLayout from "../../layouts/WorkspaceLayout.astro";
+---
+<WorkspaceLayout title="AI medical history" role="patient"><div data-role="patient" class="chat-layout"><aside class="glass-panel"><button id="new-chat" type="button">New chat</button><div id="chat-history" class="record-list"></div></aside><section class="glass-panel chat-panel"><p id="chat-status" role="status">Loading authorized conversations…</p><div id="chat-messages" class="chat-messages"></div><p class="muted">Try: “What allergies are recorded?”</p><form id="chat-form"><textarea id="chat-input" required maxlength="2000" placeholder="Ask about your records…"></textarea><button type="submit">Send</button><button id="chat-stop" type="button" hidden>Stop</button></form></section></div></WorkspaceLayout>
+<script src="../../scripts/ai-chat.ts"></script>

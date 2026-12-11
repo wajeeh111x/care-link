@@ -1,8 +1,19 @@
 # CareLink progress
 
-Last updated: 2026-12-09 (Asia/Karachi).
+Last updated: 2026-12-10 (Asia/Karachi).
 
-## Current status — Day 04, Phases 4.1-4.7
+## Current status — Day 05/06 records implemented; durable storage gate open
+
+Structured history, private document APIs and the patient records frontend are
+implemented. The Day 06 durable-storage acceptance gate remains open. Migrations are
+applied test-first; `carelink_test` and `carelink_dev`
+both report head `h1d2e3f4a567` with clean drift checks. Backend history tests: 14
+passed; patient-record API tests: 7 passed. Frontend: 31 tests passed, with check,
+lint and production build passing. Credential rotation remains an acknowledged
+security blocker; local synthetic-data work is authorized to continue. No deployment
+is claimed: local private file storage is ephemeral and needs a free durable provider.
+
+## Day 04 baseline — Phases 4.1-4.7
 
 Appointment models, availability/slot APIs, booking, double-booking protection,
 lifecycle transitions/audit history and appointment frontend workflows are recorded
@@ -19,6 +30,62 @@ authenticated browser/network acceptance, reliable live Neon DNS/connectivity,
 production third-party-cookie behavior, confirmation of credential rotation, Astro
 security advisories, zero-cost hosting eligibility/limits, durable private storage,
 and remaining clinical privacy/release requirements. No deployment is claimed.
+
+## Day 05 — Phase 5.1 patient history persistence (December 10, 2026)
+
+Implemented a structured patient-history model for conditions, allergies,
+medications, surgeries, family history, lifestyle and vaccinations, plus
+appointment-linked consultation history. Allergy severity/reaction and current or
+previous medication dosage/frequency are database-validated. Records include
+author, provenance, UTC audit timestamps, soft-archive metadata and before/after
+audit events. Consultation rows are constrained to the same patient and doctor as
+their appointment. JSONB details are retained for future retrieval indexing;
+PostgreSQL remains authoritative. API and UI details are listed in the Day 05/06
+follow-up section below.
+
+Migration `f8b9c0d1e234` follows `e7a8b9c0d123`. Initial integration testing exposed
+two PostgreSQL CHECK constraints that accepted missing reaction/frequency values
+because SQL NULL evaluates to unknown. Corrective migration `g9c0d1e2f345` adds
+explicit non-NULL checks. Both migrations were applied to `carelink_test`; all 14
+history integration tests then passed (one existing Starlette/httpx deprecation
+warning). Only after that pass, both migrations were applied to `carelink_dev`.
+Both databases verify TLS, Alembic head `h1d2e3f4a567`, and `alembic check` reports
+no new operations (clean schema drift).
+
+Additional checks: **8 `test_database.py` tests passed**; Ruff lint and format passed;
+ORM mapper configuration, PostgreSQL DDL compilation, offline migration compilation
+and `git diff --check` passed. A diagnostic redaction regression was added after an
+earlier failed test emitted a credential-bearing driver mapping. Credential rotation
+remains unconfirmed and is explicitly deferred for local synthetic-data development;
+keep it as a security/release blocker. No credential value is recorded here.
+
+### Day 05/06 follow-up — Patient records workflow (December 10, 2026)
+
+Added `PatientDocument` metadata and private local storage for validated PDF/JPEG/PNG
+files. Uploads have bounded size, generated opaque keys, SHA-256 checksums and PDF
+text extraction with page/text limits; document responses omit storage keys and
+extracted text. Added patient-owned history CRUD/archive, verified linked-doctor
+reads, document listing/download/archive and patient/linked-doctor timeline routes.
+The Astro `/patient/records` page uses the authenticated client for real API
+responses, conditional allergy/medication fields, upload/download, archive and
+timeline. A shared-client fix preserves browser-generated multipart boundaries, and
+binary downloads share authentication and refresh handling. Dashboard/sidebar links
+were added. No AI/RAG or SOAP feature is claimed complete.
+
+Migration `h1d2e3f4a567` was applied to `carelink_test` after backend test success,
+then `carelink_dev`. Both have TLS, the same Alembic head, and clean drift. The
+combined database-backed patient-record/history suite passed **21/21** against
+`carelink_test` (one Starlette/httpx deprecation warning), including migration from
+the appointment head through `h1d2e3f4a567`. Frontend `npm run check` reported
+0 diagnostics, lint passed, **31 tests passed**, and `npm run build` passed. Build
+retains the existing Three.js >500 KB warning. No authenticated browser acceptance
+was performed in this pass.
+
+Remaining work: select zero-cost durable private object storage; the current local
+file store is suitable only for development and Render's ephemeral filesystem cannot
+retain records. SOAP/report lifecycle and Qdrant ingestion/RAG remain pending. Keep
+credential rotation, browser acceptance, hosting eligibility, Astro advisories and
+other release gates documented; they do not block authorized synthetic local work.
 
 ## Day 03 historical verification — Phase 3.7 (2026-12-08)
 
@@ -527,3 +594,354 @@ and no drift. The existing Starlette/httpx warning remains.
   behavior when Web Locks are unavailable.
 - Authenticated browser verification and live `carelink_test` login/refresh remain
   blocked pending browser access/test credentials and restored test-database DNS.
+
+## Day 05 — Phases 5.2–5.5 API completion (December 10, 2026)
+
+Reused typed `/api/v1/patients/me/history` GET/POST and PATCH/DELETE by item ID
+for conditions, allergies, current/previous medications, surgery, family history,
+lifestyle and vaccinations. Filter lists with `kind`; DELETE soft-archives and
+retains existing authorship and audit snapshots. Added GET `/patients/me/medical-profile`,
+`/patients/me/history/overview` (profile and active category counts), and
+`/patients/me/history/{item_id}`. Identity comes from authentication; patient
+ownership and RBAC are enforced on reads and writes. Invalid merged PATCH values
+now return sanitized HTTP 422 instead of an unhandled validation exception.
+
+Verification: `test_patient_records.py`: **14 passed**, one existing Starlette/httpx
+warning, 392.17 seconds against carelink_test. Seven new parameterized category
+cases cover CRUD, date validation, overview/profile, current-to-previous medication,
+soft archive, role restrictions and cross-patient read/update/delete denial.
+Targeted Ruff lint/format and git diff --check passed. No schema changes or new
+migration required; existing g9c0d1e2f345 history schema and later h1d2e3f4a567
+head retained. Alembic drift was not rerun because model metadata is unchanged.
+No frontend changes in this batch. Existing deployment blockers remain deferred
+and documented above; no implementation blocker for these APIs.
+
+## Day 05 — Phases 5.6–5.7 consultation and doctor access (December 10, 2026)
+
+Added typed consultation endpoints: `POST /api/v1/appointments/{appointment_id}/consultation` for the assigned verified doctor on completed appointments, `GET /api/v1/patients/me/consultations` for patients, and `GET /api/v1/patients/{patient_id}/consultations` for verified doctors linked by an appointment. Duplicate and non-completed consultation creation returns a clear conflict. Doctor reads remain read-only; patient identity is derived from authentication.
+
+Introduced shared appointment-link authorization in `app/services/clinical_access.py` for reuse by future SOAP and AI access checks. Added consultation response schemas and integration coverage for creation, patient access, authorized doctor access, unrelated doctor rejection, duplicate prevention and existing history isolation. No migration was required. Ruff checks passed; the isolated consultation rerun is the remaining verification command after the final test-fixture correction.
+
+## Day 06 — Medical document management backend (December 10, 2026)
+
+Extended private patient documents with category, original filename metadata and
+processing status (`processed`, `needs_review` for scanned PDFs, or `failed`). Added
+patient-owned retrieve, edit and archive operations alongside existing upload, list
+and authenticated download routes. Uploads remain limited to validated PDF/PNG/JPEG
+content and configured size limits; PDF text is stored in PostgreSQL when extractable,
+while scanned PDFs are explicitly marked for review rather than reported as extracted.
+Doctor metadata/download access continues to require a verified doctor linked through
+an appointment and uses the shared clinical access helper.
+
+Migration `i2e3f4a5b678` followed `h1d2e3f4a567`, was applied to `carelink_test` first,
+then `carelink_dev`. The document integration suite had 14 passing tests after the
+migration-head assertion was updated; one Starlette/httpx deprecation warning remains.
+Ruff lint/format, Alembic drift (`No new upgrade operations detected`) and diff checks
+passed. No frontend or embedding work was added. Durable object storage remains a
+release blocker because local storage is ephemeral on Render.
+
+## Day 05/06 frontend integration (December 10, 2026)
+
+Added patient routes `/patient/medical-history` and `/patient/documents`, plus
+`/doctor/patient-records?patient_id=...`. Patient history uses real authenticated
+history APIs with category tabs, archive actions and timeline-ready data. Document
+management supports PDF/PNG/JPEG selection, category/search filtering, upload status,
+processing indicators including `needs_review`, authenticated download and archive.
+Doctor records are read-only and load authorized history, document metadata and
+consultation history through appointment-linked APIs. Dashboard navigation now links
+these workspaces. Existing `/patient/records` remains available.
+
+Frontend verification: `npm run check` 0 diagnostics, lint passed, **31 tests passed**,
+and production build passed. Existing Three.js bundle-size warning remains. No
+authenticated browser testing was performed in this pass. Upload progress is represented
+by a disabled/loading status; streaming byte progress is deferred until the client
+transport exposes upload progress. Durable private storage remains a release blocker.
+
+## Frontend defect fix — medical history and document workflows (December 10, 2026)
+
+Completed the missing patient history workflow. `/patient/medical-history` now has a
+prominent Add record action, modal forms for all seven categories, category-specific
+allergy and medication fields, real POST/PATCH/DELETE calls, edit/archive actions,
+refresh after changes, active-record summary and consultation count. Session restoration
+runs before loading and authenticated patients receive a clear private-record status.
+
+`/patient/documents` now includes metadata editing, category search, download/archive
+controls and explicit scanned-PDF processing status. Doctor patient records navigation
+and authorized read-only data remain available through `/doctor/patient-records`.
+
+Frontend verification: `npm run check` 0 diagnostics, lint passed, 31 tests passed,
+and production build passed. Browser acceptance remains pending; the existing Three.js
+bundle-size warning and durable private storage deployment blocker remain documented.
+
+## Medical history logout regression fix (December 10, 2026)
+
+The Add Record control now explicitly prevents default form behavior and event
+propagation, opens the dialog locally, and never triggers navigation, logout or an
+API refresh. Dialog close and save controls have explicit behavior. Added a focused
+regression test for local dialog opening without submission/navigation. Authenticated
+record loading continues through the shared session restoration and API client.
+
+Frontend verification after the fix: Astro check 0 diagnostics, lint passed, **32
+frontend tests passed**, and production build passed. The existing Three.js bundle
+warning remains; authenticated browser verification is still pending.
+
+## Authentication regression fix (December 10, 2026)
+
+Root cause identified: local refresh-cookie security was derived solely from APP_ENV.
+When a local HTTP frontend inherited a production-like environment, the refresh cookie
+was marked Secure and omitted by the browser, causing `/auth/refresh` 401 and premature
+sign-in redirects. Cookie security now follows the actual request scheme: HTTP local
+requests use development-compatible cookie attributes, while HTTPS keeps Secure and
+SameSite=None.
+
+Added `initializeProtectedSession()` as the shared session entry point for WorkspaceLayout,
+protected API requests, medical history, documents and doctor records. The existing
+refresh promise, Web Locks and BroadcastChannel coordination remain shared, preventing
+duplicate refresh rotations. Frontend verification: check 0 diagnostics, lint passed,
+32 tests passed and build passed. Browser network verification remains pending because
+no authenticated browser session was available in this run.
+
+## Doctor patient-record workspace fix (December 11, 2026)
+
+Added `GET /api/v1/doctors/me/patients`, returning unique patients linked through
+the authenticated verified doctor's appointments with name and latest appointment.
+The doctor patient-record page now lists and searches linked patients, supports direct
+`patient_id` navigation, and loads authorized history, document metadata and
+consultations after selection. Existing appointment-linked authorization remains the
+backend gate. Frontend check/lint/test/build passed (32 tests); authenticated browser
+acceptance remains pending.
+
+## Doctor records workspace completion (December 11, 2026)
+
+The linked-patient endpoint now includes latest appointment ID and status. The doctor
+workspace renders responsive patient cards with selection state, name search and
+appointment metadata. Selected records show complete history details, document
+filename/category/processing status with authenticated download controls, and a
+consultation timeline. A consultation form appears only for a completed eligible
+appointment and posts through the existing appointment API. Appointment detail dialogs
+now link directly to the patient records workspace.
+
+Frontend checks: Astro check 0 diagnostics, lint passed, 32 tests passed and build
+passed. Backend doctor router/schema Ruff checks and application startup passed. No
+browser session was available for a second authenticated acceptance pass.
+### Appointment start 409 investigation (December 11, 2026)
+
+- Confirmed the backend rule: `start` is allowed only while the current UTC time is
+  within the appointment's scheduled `[start_at, end_at)` window. The reported
+  December 9 appointment is outside that window, so HTTP 409 is intentional.
+- Updated the doctor appointment UI to omit executable `start` outside the window
+  and show a disabled action with the exact availability explanation; backend
+  authorization and lifecycle rules are unchanged.
+- Frontend verification: `npm run check`, `npm run lint`, and `npm run test` pass
+  (33 tests). Development database fixture creation is blocked by Neon DNS
+  resolution (`getaddrinfo failed`); no credentials or connection strings were
+  changed or printed. Browser fixture testing remains pending until connectivity
+  is restored.
+### Day 05/06 final acceptance retry (December 11, 2026)
+
+- Windows DNS cache flush required elevation and was unavailable; `Resolve-DnsName`
+  returned Neon records, but Python `socket.getaddrinfo` and psycopg still failed
+  with `getaddrinfo failed`.
+- No development appointment fixture was created and no database records were
+  modified. Live start/complete/consultation and consultation-visibility checks
+  remain blocked.
+- Targeted backend run: 30 passed, 33 setup errors and 1 migration failure due to
+  the database hostname resolution failure (not reported as a passing integration
+  suite). Frontend: check 0 diagnostics, lint passed, 33 tests passed, build passed.
+- Added `DAY_05_REPORT.md` and `DAY_06_REPORT.md`; README and sprint plan now record
+  the verified frontend results and the outstanding Neon connectivity blocker.
+### Consultation creation form fix (December 11, 2026)
+
+- Doctor appointment details now pass both `patient_id` and `appointment_id` to
+  patient records.
+- Patient records loads the doctor's actual appointment list, filters to completed
+  appointments, excludes appointments that already have consultation history, and
+  provides a selectable appointment form. The form uses the backend fields
+  `reason_for_visit` and `summary`, posts to the existing consultation endpoint,
+  prevents duplicate submission and refreshes the timeline after success.
+- Added regression coverage for a patient with completed and future appointments:
+  only the eligible completed appointment is offered, and existing consultations
+  are excluded.
+- Frontend verification: check passed with 0 diagnostics, lint passed, 34 tests
+  passed, and production build passed (existing Three.js chunk-size warning).
+### Patient consultation history UI (December 11, 2026)
+
+- Patient records now calls `/patients/me/consultations` and renders a read-only
+  consultation timeline with date, doctor name (resolved through the existing
+  public doctor profile API), reason, summary and appointment reference.
+- Added an explicit empty state and retained authenticated workspace messaging;
+  no sign-in prompt is shown for a restored patient session.
+- Frontend verification: Astro check passed with 0 diagnostics, lint passed, 34
+  tests passed, and production build passed. No database changes were made.
+### Day 05/06 closeout retry (December 11, 2026)
+
+- Medical history navigation now links directly to the records workspace and its
+  consultation timeline. Authenticated workspace sign-in prompts are removed after
+  session initialization.
+- Python DNS still cannot resolve the Neon hostname (`getaddrinfo failed`), so the
+  blocked backend history/documents/doctor-isolation regression could not be rerun
+  successfully. No commit was created because the requested backend verification
+  gate remains unmet.
+- Frontend verification: check passed with 0 diagnostics, lint passed, 34 tests
+  passed, and build passed. Remaining limitations: Neon DNS, authenticated browser
+  acceptance, the existing Three.js bundle warning and deployment eligibility.
+### Day 07/08 Batch 1 authentication and consultation fixes (December 11, 2026)
+
+- Confirmed the recurring logout risk in the shared auth client: any refresh
+  failure cleared the in-memory access token, including transient network/database
+  errors. State is now cleared only for an explicit HTTP 401 refresh rejection;
+  transient failures can retry without weakening expiry or revocation handling.
+- Medical history navigation links to `/patient/records`, which renders the
+  authenticated consultation timeline with doctor names, dates, appointment
+  references and clinical details. Patient records remain read-only.
+- Neon Python resolution remains unavailable (`socket.gethostbyname`/
+  psycopg `getaddrinfo failed`). Targeted backend run: 30 passed, 20 setup errors;
+  appointment authorization and patient-isolation live verification remain blocked.
+- Frontend verification: check 0 diagnostics, lint passed, 34 tests passed, build
+  passed. Existing Three.js chunk-size warning remains.
+### Day 07/08 Batch 2 — preprocessing and embeddings (December 11, 2026)
+
+- Added reusable medical text normalization, metadata-preserving 300-token chunks
+  with 50-token overlap, lazy FastEmbed dense/sparse model loading, batching and
+  graceful model failure handling. Configured `BAAI/bge-small-en-v1.5` (384 dense
+  dimensions) and `Qdrant/bm25` without Qdrant indexing.
+- Added isolated synthetic unit tests: 3 passed and 1 embedding-generation test
+  skipped because FastEmbed/models could not be downloaded in the offline DNS
+  environment. Ruff and `git diff --check` pass.
+- Added `fastembed` to backend requirements. No database, frontend or credential
+  changes were made. Actual model compatibility/dimension verification remains a
+  blocker until package/model download connectivity is restored.
+### Day 07/08 Batch 3 — Qdrant indexing and hybrid retrieval (December 11, 2026)
+
+- Added idempotent Qdrant collection setup: dense `BAAI/bge-small-en-v1.5` vectors
+  (384/COSINE), sparse BM25 vectors, and payload indexes for patient/source fields.
+- Added deterministic point IDs, upsert/remove synchronization, source metadata,
+  patient-scoped dense+sparse reciprocal-rank-fusion retrieval, PostgreSQL source
+  revalidation callback and fail-closed authorization callback.
+- Focused mocked tests: 3 passed. Ruff and `git diff --check` passed. No destructive
+  collection reset or Qdrant indexing of live records was performed.
+- Real FastEmbed/Qdrant integration remains blocked by package/model and service DNS
+  connectivity; credentials were not exposed. Qdrant Cloud integration should be
+  run only after connectivity is restored.
+### Day 08 Batch 4 — Groq RAG backend (December 11, 2026)
+
+- Added configurable Groq provider boundary with backend-only key handling,
+  bounded timeout, streaming SSE parsing and generic rate/network errors.
+- Added conversation/message models and un-applied Alembic migration
+  `j3f4a5b6c789`; migration is intentionally not applied while Neon DNS remains
+  unavailable.
+- Added authenticated `/api/v1/chat/conversations` and streaming message endpoint,
+  patient ownership/doctor appointment authorization, patient-scoped Qdrant hybrid
+  retrieval, PostgreSQL source revalidation hooks, citations and explicit
+  insufficient-context responses. Record text is treated as untrusted context.
+- Focused mocked RAG/Qdrant tests: 6 passed. Ruff and `git diff --check` passed.
+- Real Groq, FastEmbed, Qdrant and Neon integration remain blocked by connectivity;
+  no keys or medical context were logged and no frontend was added.
+### Day 08 Batch 5 — chatbot frontend and conversation history (December 11, 2026)
+
+- Added `/patient/ai-chat` and `/doctor/ai-chat` Astro routes with authenticated
+  conversation history, new-chat flow, streaming response rendering, stop/error/
+  insufficient-context states and source citation text.
+- Added `GET /api/v1/chat/conversations/{id}/messages` with conversation ownership
+  enforcement. Existing doctor chat creation continues to require appointment-based
+  patient access.
+- Frontend verification: check 0 diagnostics, lint passed, 34 tests passed and
+  production build passed. Focused backend RAG tests: 6 passed; Ruff and diff check
+  passed.
+- Migration `j3f4a5b6c789` remains unapplied because Neon DNS is unavailable. Live
+  Groq, FastEmbed, Qdrant and database verification remain blockers; no keys or real
+  patient data were used.
+### Day 07/08 Batch 6 connectivity and integration gate (December 11, 2026)
+
+- Windows `nslookup` reports the configured DNS server at `127.0.0.1` unavailable
+  for PyPI and Groq; Python `socket.gethostbyname` also fails. This indicates a
+  local DNS/network restriction (or Codex sandbox policy), not an application
+  credential or Qdrant configuration error.
+- Safe manual PowerShell recovery commands (administrator/network approval may be
+  required): `ipconfig /flushdns`, `Get-DnsClientServerAddress`,
+  `Set-DnsClientServerAddress -InterfaceAlias '<active adapter>' -ServerAddresses
+  ('1.1.1.1','8.8.8.8')`, then `Resolve-DnsName pypi.org` and retry pip. Restore
+  the original DNS settings afterward if required by the machine policy.
+- Focused mocked/unit verification: 9 passed, 1 FastEmbed generation test skipped
+  because package/models could not download. Ruff and `git diff --check` passed.
+- FastEmbed model download, live Qdrant/Groq verification, migration
+  `j3f4a5b6c789` application, and live indexing-hook verification remain blocked;
+  no migration was applied and no credentials were printed.
+### Day 07/08 Batch 6 integration acceptance (December 11, 2026)
+
+- Network-approved execution restored DNS for PyPI, Hugging Face and Neon.
+- FastEmbed 0.9.1 installed/available; actual BGE dense (384 dimensions) and BM25
+  sparse embeddings generated successfully.
+- Migration `j3f4a5b6c789` applied to `carelink_test`, focused verification passed,
+  then applied to `carelink_dev`.
+- Qdrant collection configuration verified; one synthetic point was indexed,
+  hybrid-retrieved with patient isolation, and removed.
+- Focused suite: 12 passed; Ruff and `git diff --check` passed.
+- Groq key is not configured (`GROQ_API_KEY` absent), so live Groq responses and
+  streamed chat acceptance remain blocked. No credentials or real patient data were
+  used.
+- Network-approved acceptance restored service DNS. FastEmbed 0.9.1 generated an
+  actual 384-dimensional dense vector and BM25 sparse vector. Migration
+  `j3f4a5b6c789` was applied to `carelink_test`, verified by the focused suite, then
+  applied to `carelink_dev`.
+- Qdrant collection configuration and reversible synthetic hybrid retrieval passed;
+  one point was indexed, retrieved with patient filtering, then removed. A sparse
+  vector conversion defect found during live verification was fixed and regression
+  tests pass.
+- Groq remains unconfigured (`GROQ_API_KEY` absent), so no live RAG response was
+  generated. No fake responses or credentials were used.
+Groq configuration now explicitly supports provider `groq`, configurable
+OpenAI-compatible base URL, model and backend-only key. No key value was written
+to the repository or retained from chat.
+- Live acceptance completed with network-approved execution: Groq key/model were
+  configured without exposing values; model listing returned 200 and a real
+  synthetic completion succeeded. Existing synthetic backfill indexed 4 history
+  records, 1 consultation and 1 processed document as 6 Qdrant chunks.
+- Live RAG smoke test retrieved 6 patient-scoped sources with references and
+  received a real Groq response. No response content or credentials were logged.
+### Automatic indexing integration (December 11, 2026)
+
+- Added durable `indexing_jobs` pending/failed queue and post-commit enqueue hooks
+  for history create/update/archive, document upload/update/archive and consultation
+  creation. PostgreSQL writes remain authoritative; indexing failures are isolated
+  for retry.
+- Migration `k4a5b6c7d890` applied to `carelink_test`. The patient-record regression
+  run was interrupted after failures/hanging setup and requires follow-up before
+  applying this migration to development. Ruff and diff checks pass.
+### Day 07/08 blocker fixes (December 11, 2026)
+
+- Patient AI 401 root cause fixed: streaming chat used raw `fetch` without the
+  shared Bearer access token. `apiStream` now restores the session, sends the
+  current token, refreshes once on 401 and preserves session state for provider or
+  network failures. AI navigation links were added to patient and doctor dashboards.
+- Automatic indexing now creates durable pending jobs after successful history,
+  document and consultation writes, with row-locked processing and bounded retry
+  support in `indexing_jobs.py`. Migration remains verified in test DB only;
+  development migration and live worker execution remain pending after the prior
+  patient-record regression hang.
+- AI chat now separates user and assistant messages, preserves reopened history,
+  renders escaped Markdown, exposes authorized source links, handles greetings
+  without retrieval, shows streaming/error state, and derives conversation titles
+  from the first question. Frontend verification: 34 tests, check, lint and build
+  passed. Backend RAG/Qdrant/text focused verification: 10 passed.
+- Frontend check/lint/test/build pass (34 tests). No auth bypass or credentials were
+  introduced.
+- AI acceptance persistence fix: assistant streams are now accumulated and saved
+  with citations after completion; greeting responses are persisted immediately.
+  Reopened conversations no longer show `[streamed response]`. Citation labels
+  resolve to medical-history names or document titles when PostgreSQL records are
+  available, while links remain authorization-scoped.
+- Focused RAG/Qdrant regression: 6 passed. Automatic indexing now runs from FastAPI
+  lifespan with configurable enable/interval settings (5-second default),
+  independent sessions, row locking, FastEmbed and Qdrant synchronization. Focused
+  worker tests: 2 passed. Live authenticated create/update/archive verification is
+  still pending.
+- Indexing regression diagnosis: the first patient-record test does not reach its
+  test body; the module fixture blocks during Alembic `j3f4a5b6c789` creation of
+  `ix_conversations_user_patient` on Neon. `faulthandler_timeout=20` confirmed the
+  wait is PostgreSQL DDL lock/transaction setup, not an application external-service
+  call. A bounded run therefore stops before collecting assertions. Migration
+  `k4a5b6c7d890` was separately applied successfully to both `carelink_test` and
+  `carelink_dev`; live dev inspection currently reports no pending indexing jobs.
+  Worker processing and Qdrant synchronization remain unverified because no jobs
+  exist and the regression fixture cannot complete.
