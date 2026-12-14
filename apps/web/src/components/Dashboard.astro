@@ -1,6 +1,7 @@
 
 ---
 import MedicalScene from "./MedicalScene.astro";
+import HumanAnatomyViewer from "./HumanAnatomyViewer.astro";
 import Icon from "./Icon.astro";
 import "../styles/premium.css";
 interface Props {
@@ -115,7 +116,7 @@ const workspace = workspaces[role];
             <p>One platform. A better healthcare experience.</p>
           </div>
 
-          <MedicalScene />
+          {role === "patient" ? <HumanAnatomyViewer /> : <MedicalScene />}
         </section>
 
         {role === "doctor" && (

@@ -2,8 +2,10 @@
 import WorkspaceLayout from "../../layouts/WorkspaceLayout.astro";
 ---
 <WorkspaceLayout title="Medical records" role="patient">
-  <p class="muted">Manage your synthetic health history and private documents. Only you and verified doctors linked to your care can access these records.</p>
+  <div class="page-heading"><div><span class="eyebrow">YOUR HEALTH RECORD</span><h2>Medical records</h2><p class="muted">A private, chronological view of your documented care.</p></div><a class="button" href="/patient/comprehensive-report">View complete report</a></div>
+  <div class="record-stats"><div><b id="record-count">—</b><small>Active records</small></div><div><b id="consultation-count">—</b><small>Consultations</small></div><div><b id="document-count">—</b><small>Documents</small></div></div>
   <p id="records-status" role="status" aria-live="polite" class="status-panel">Restoring your secure session…</p>
+  <a class="button secondary" href="/api/v1/patients/me/comprehensive-report.pdf">Download comprehensive PDF report</a>
   <div class="records-grid">
     <section class="glass-panel records-panel">
       <h2>Health history</h2>

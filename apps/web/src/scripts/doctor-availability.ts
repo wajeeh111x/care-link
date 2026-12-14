@@ -29,7 +29,7 @@ async function loadWeekly(): Promise<void> {
   const rows = await getWeeklyAvailability();
   weeklyList.innerHTML = rows.length ? rows.map((row) => `<article class="schedule-row glass-panel">
     <div><strong>${weekdayNames[row.weekday]}</strong><p>${escapeHtml(row.start_time)}–${escapeHtml(row.end_time)} · ${row.slot_duration_minutes} min</p><small>${escapeHtml(row.scheduling_timezone)} · ${row.is_active ? 'active' : 'paused'}</small></div>
-    <div class="schedule-actions"><button class="btn-secondary" type="button" data-edit="${row.id}">Edit</button><button class="btn-secondary" type="button" data-delete="${row.id}">Delete</button></div>
+    <div class="schedule-actions"><button class="btn-secondary" type="button" data-edit="${row.id}">Edit</button><button class="btn-danger" type="button" data-delete="${row.id}">Delete</button></div>
   </article>`).join('') : '<p class="muted">No weekly hours are configured yet.</p>';
 }
 
@@ -37,7 +37,7 @@ async function loadExceptions(): Promise<void> {
   const rows = await getAvailabilityExceptions();
   exceptionList.innerHTML = rows.length ? rows.map((row) => `<article class="schedule-row glass-panel">
     <div><strong>${new Date(row.start_at).toLocaleString()}</strong><p>Until ${new Date(row.end_at).toLocaleString()}</p><small>${escapeHtml(row.scheduling_timezone)}${row.reason ? ` · ${escapeHtml(row.reason)}` : ''}</small></div>
-    <button class="btn-secondary" type="button" data-delete-exception="${row.id}">Remove block</button>
+    <button class="btn-danger" type="button" data-delete-exception="${row.id}">Remove block</button>
   </article>`).join('') : '<p class="muted">No date-specific blocks.</p>';
 }
 

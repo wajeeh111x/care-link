@@ -13,6 +13,7 @@ from app.core.config import Settings
 from app.core.login_limits import LoginLimiter
 from app.db.session import build_engine, session_factory
 from app.routers.admin_doctors import router as admin_doctors_router
+from app.routers.admin_system import router as admin_system_router
 from app.routers.appointments import router as appointments_router
 from app.routers.auth import router as auth_router
 from app.routers.availability import router as availability_router
@@ -23,6 +24,8 @@ from app.routers.patient_records import router as patient_records_router
 from app.routers.previsit import router as previsit_router
 from app.routers.readiness import router as readiness_router
 from app.routers.registration import router as registration_router
+from app.routers.reports import router as reports_router
+from app.routers.reviews import router as reviews_router
 from app.routers.soap import router as soap_router
 from app.routers.vector_health import router as vector_router
 from app.services.indexing_jobs import process_pending_jobs, process_qdrant_job
@@ -115,6 +118,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         chat_router,
         previsit_router,
         soap_router,
+        reports_router,
+        reviews_router,
+        admin_system_router,
     ):
         app.include_router(router, prefix="/api/v1")
     return app

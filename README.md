@@ -152,6 +152,11 @@ configuration changes. CORS permits GET, POST, PATCH and DELETE for explicitly
 trusted origins with credentials enabled. CORS is browser policy, not authorization.
 No production deployment is configured.
 
+Day 13 security and deployment readiness evidence is maintained in
+`docs/DAY_13_REPORT.md` and `docs/DEPLOYMENT_CHECKLIST.md`. Public-demo release
+still requires credential rotation, durable private document storage, deployed
+HTTPS cookie verification, live service smoke tests and dependency audit results.
+
 Example PowerShell override:
 
 ```powershell
@@ -365,3 +370,10 @@ signed SOAP visibility and addendum delivery. Remaining acceptance includes full
 database-backed SOAP lifecycle/authorization tests, live Groq SOAP narrative checks,
 new-report SOAP field mapping verification, signed immutability API tests and Day 13
 UI/performance work.
+## Current checkpoint
+
+Day 11–13 report, admin and workspace work is locally implemented. Frontend result:
+34 tests passed, Astro check reported 0 errors, and production build passed.
+Outstanding: authenticated PDF browser verification, the existing admin `usersPage`
+lint error, live Neon/Qdrant tests and rotation of previously exposed development
+credentials. No production deployment or GitHub push was performed.

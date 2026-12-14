@@ -14,6 +14,9 @@ export interface Appointment {
   cancellation_reason?: string | null;
 }
 export interface AppointmentPage { items: Appointment[]; page: number; page_size: number; total: number; }
+export function upcomingAppointments(items: Appointment[], now = Date.now()): Appointment[] {
+  return items.filter((item) => item.start_at && Date.parse(item.start_at) > now && ["requested", "confirmed", "in_progress"].includes(item.status)).sort((a, b) => Date.parse(a.start_at) - Date.parse(b.start_at));
+}
 export interface Slot { start_at: string; end_at: string; scheduling_timezone: string; consultation_type: string; }
 export interface SlotDay { doctor_id: string; date: string; slots: Slot[]; }
 export interface BookingRequest { doctor_id: string; start_at: string; consultation_type: string; duration_minutes: number; }

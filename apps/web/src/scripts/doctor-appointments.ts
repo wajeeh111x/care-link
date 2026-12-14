@@ -191,7 +191,9 @@ actions.addEventListener('click', async (event) => {
       for (const [key, value] of Object.entries(result.summary)) {
         if (key === 'ai_generated' || key === 'doctor_review_required') continue;
         const section = document.createElement('p');
-        section.textContent = `${key.replaceAll('_', ' ')}: ${typeof value === 'string' ? value : JSON.stringify(value)}`;
+        const readable = Array.isArray(value) ? (value.length ? value.map((entry) => typeof entry === 'object' && entry ? Object.values(entry as Record<string, unknown>).filter(Boolean).join(' · ') : String(entry)).join(' • ') : 'Not documented') : typeof value === 'string' ? value : value && typeof value === 'object' ? Object.values(value as Record<string, unknown>).filter(Boolean).join(' · ') : String(value ?? 'Not documented');
+        section.className = 'summary-section';
+        section.innerHTML = `<span>${key.replaceAll('_', ' ')}</span><strong>${readable}</strong>`;
         panel.append(section);
       }
     } catch (error) {

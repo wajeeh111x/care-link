@@ -71,6 +71,9 @@ refreshChannel?.addEventListener("message", (event: MessageEvent<{
     typeof message.expiresAt === "number" && message.expiresAt > Date.now() + 5_000) {
     accessToken = message.token;
     accessTokenExpiresAt = message.expiresAt;
+  } else if (message?.type === "logout") {
+    clearLocalSession();
+    if (window.location.pathname !== "/login") window.location.assign(`/login?next=${encodeURIComponent(window.location.pathname)}`);
   } else if (message?.type === "refresh-token-request" && hasUsableAccessToken() && accessToken) {
     refreshChannel?.postMessage({
       type: "refresh-token-response", requestId: message.requestId,
@@ -90,7 +93,10 @@ async function requestTokenFromOtherTabs(): Promise<boolean> {
     const timeout = window.setTimeout(() => {
       pendingTokenRequests.delete(requestId);
       resolve(null);
-    }, 50);
+    // Allow the other tab enough time to receive and answer the request before
+    // attempting rotation. A short timeout can make two fresh tabs rotate the
+    // same cookie, which the backend correctly treats as token reuse.
+    }, 500);
     pendingTokenRequests.set(requestId, (token, expiresAt) => {
       window.clearTimeout(timeout);
       pendingTokenRequests.delete(requestId);
@@ -329,5 +335,6 @@ export async function logout(): Promise<void> {
     await request("/auth/logout", { method: "POST" });
   } finally {
     clearLocalSession();
+    refreshChannel?.postMessage({ type: "logout" });
   }
 }

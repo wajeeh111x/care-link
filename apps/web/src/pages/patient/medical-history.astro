@@ -2,7 +2,8 @@
 import WorkspaceLayout from "../../layouts/WorkspaceLayout.astro";
 ---
 <WorkspaceLayout title="Medical history" role="patient">
-  <p class="muted">Your structured history, consultation timeline and active record overview.</p>
+  <div class="page-heading"><div><span class="eyebrow">HEALTH HISTORY</span><h2>Medical history</h2><p class="muted">Keep your documented conditions, allergies and care timeline current.</p></div><a class="button secondary" href="/patient/records">Consultation timeline</a></div>
+  <div class="record-stats"><div><b id="history-total">—</b><small>Active records</small></div><div><b id="history-allergies">—</b><small>Allergies</small></div><div><b id="history-medications">—</b><small>Medications</small></div></div>
   <p><a class="button secondary" href="/patient/records">Open consultation history and health timeline</a></p>
   <p id="history-status" class="status-panel" role="status">Loading your records…</p>
   <div class="glass-panel records-panel"><div class="records-toolbar"><nav id="history-tabs" class="record-actions" aria-label="History categories"></nav><button id="add-record" type="button">Add record</button></div><div id="history-overview" class="record-list"></div><div id="history-list" class="record-list"></div></div>

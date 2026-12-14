@@ -15,7 +15,11 @@ REFRESH_TOKEN_SECONDS = REFRESH_TOKEN_DAYS * 24 * 60 * 60
 
 
 class InvalidRefreshToken(Exception):
-    pass
+    """Sanitized internal category for refresh diagnostics."""
+
+    def __init__(self, reason: str = "invalid") -> None:
+        super().__init__(reason)
+        self.reason = reason
 
 
 def generate_refresh_token() -> str:
@@ -103,7 +107,7 @@ def rotate_refresh_token(
     current = lock_token(session, token)
 
     if current is None:
-        raise InvalidRefreshToken
+        raise InvalidRefreshToken("missing_or_unknown")
 
     now = datetime.now(UTC)
 
@@ -111,17 +115,17 @@ def rotate_refresh_token(
     if current.revoked_at is not None:
         revoke_family(session, current.family_id)
         session.commit()
-        raise InvalidRefreshToken
+        raise InvalidRefreshToken("replayed_or_revoked")
 
     if current.expires_at <= now:
-        raise InvalidRefreshToken
+        raise InvalidRefreshToken("expired")
 
     user = session.get(User, current.user_id)
 
     if user is None or not user.is_active:
         revoke_family(session, current.family_id)
         session.commit()
-        raise InvalidRefreshToken
+        raise InvalidRefreshToken("inactive_user")
 
     new_token = generate_refresh_token()
 

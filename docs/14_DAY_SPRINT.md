@@ -12,6 +12,9 @@ must be confirmed on Day 1. This is an aggressive target, not guaranteed deliver
 
 ## Outcome and boundaries
 
+Day 13 security/readiness evidence is tracked in `DAY_13_REPORT.md` and
+`DEPLOYMENT_CHECKLIST.md`; public exposure remains conditional on those hard gates.
+
 Deliver one coherent synthetic-data journey: patient registers, verified doctor is
 found, appointment is booked, authorized doctor reviews history and completes the
 visit, signs a SOAP report, patient downloads it, and doctor obtains a cited AI answer.
@@ -227,3 +230,9 @@ Day 09–10 close: pre-visit and SOAP browser workflows are functionally demonst
 Open acceptance gates remain database-backed SOAP lifecycle authorization, live SOAP
 narrative verification, field mapping and signed immutability tests. UI/performance
 polish is deferred to Day 13.
+### Session close — Day 11–13
+
+Report/PDF, admin management, doctor workspace and component redesign work is locally
+implemented. Verified frontend result: 34 tests passed, Astro check 0 errors, build
+passed. Browser PDF verification, live backend/performance checks and credential
+rotation remain release blockers; `usersPage` lint remains open.

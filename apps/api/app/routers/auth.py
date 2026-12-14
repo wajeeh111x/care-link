@@ -1,3 +1,4 @@
+import logging
 from typing import Annotated
 
 import jwt
@@ -33,6 +34,7 @@ from app.services.refresh_tokens import (
 )
 
 AUTH_ERROR = "Authentication failed"
+logger = logging.getLogger(__name__)
 NO_CACHE = {
     "Cache-Control": "no-store",
     "Pragma": "no-cache",
@@ -229,6 +231,7 @@ def refresh(
     token = request.cookies.get(REFRESH_COOKIE_NAME)
 
     if not token:
+        logger.info("refresh rejected: missing refresh cookie")
         raise unauthorized()
 
     try:
@@ -237,7 +240,9 @@ def refresh(
             token,
         )
 
-    except InvalidRefreshToken:
+    except InvalidRefreshToken as exc:
+        # Keep diagnostics categorical; never log the token or database row.
+        logger.info("refresh rejected: %s", exc.reason)
         raise unauthorized() from None
 
     access_token = create_access_token(

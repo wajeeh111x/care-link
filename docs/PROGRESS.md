@@ -1008,3 +1008,112 @@ to the repository or retained from chat.
   immutability API tests and Day 13 UI/performance improvements.
 - Signed SOAP reports now include read-only addenda content and timestamps in patient
   retrieval responses. Backend Ruff and frontend checks remain clean.
+- Day 11 Batch 1: added patient self-service and appointment-linked verified-doctor
+  comprehensive report APIs. Reports combine active PostgreSQL history, processed
+  documents, consultations and signed SOAP/addenda, with Qdrant citations and an
+  optional plain-text Groq narrative. Unsigned SOAP drafts are excluded and provider
+  failure returns factual data with an unavailable status. Focused response test and
+  Ruff checks pass.
+- Day 11 Batch 2: added authenticated comprehensive-report PDF endpoints and a
+  patient report page. Added completed-appointment doctor reviews with 1–5 ratings,
+  duplicate prevention, patient authorization and aggregate public rating data.
+  Migration `m6c7d8e9f012` applied to test and development databases. Focused report
+  tests: 2 passed; backend Ruff passed; frontend check/lint passed, while the test
+  command did not complete in the bounded run.
+- Day 12 admin completion: added admin audit listing and authorized patient/source
+  reindex queueing. Focused admin route test passes; Ruff and diff checks pass.
+- Day 11 frontend completion: patient appointments now provide completed-visit
+  rating/review submission (1–5 stars and optional feedback). Patient comprehensive
+  report viewing and PDF download are available. Frontend check/lint/tests passed
+  (34); `DAY_11_REPORT.md` records actual scope and remaining doctor report UI work.
+- Day 12 Batch 1: added admin dashboard statistics, sanitized user search/pagination,
+  activation controls, indexing status/retry and PostgreSQL/system health endpoints.
+  All routes require admin authorization and do not expose password fields. Focused
+  route-registration test added; Ruff and diff checks pass.
+- Day 12 admin frontend: dashboard now loads live statistics, users, indexing state
+  and system health through shared authentication, with failed-job retry and error
+  handling. Frontend check/lint/tests/build all passed (34 tests).
+- Day 13 frontend foundation: centralized BaseLayout interaction layer now provides
+  reduced-motion-aware reveal observers and pointer-responsive tilt for cards/panels,
+  reusing existing Three.js medical scenes and premium styles without framework changes.
+  Frontend check, lint, 34 tests and production build passed. Build retains the known
+  large Three.js chunk warning; broader page-by-page redesign remains pending.
+- Day 13 anatomy viewer: added the lazy-loaded interactive `HumanAnatomyViewer`
+  using the CC BY-SA 4.0 Muscle Atlas/Z-Anatomy-derived `apps/web/public/models/body.glb`
+  (6,494,440 bytes) with attribution in `ATTRIBUTION.md`. It provides OrbitControls
+  rotation/zoom/touch damping, reset, idle rotation, raycast mesh highlighting,
+  medical lighting, floor grid, reduced-motion and offscreen pausing, cleanup and
+  an illustrative-anatomy disclosure. Patient dashboard now uses the viewer while
+  retaining existing authenticated data cards. Frontend check, lint, 34 tests and
+  production build pass; build retains the existing Three.js chunk-size warning.
+- Day 13 patient dashboard rebuild: replaced the legacy patient welcome/sidebar/card
+  layout with a compact near-black horizontal-navigation dashboard and responsive
+  three-column schedule, anatomy and health-snapshot workspace. Existing authenticated
+  appointment/history/consultation APIs populate the dashboard; no patient data is
+  hardcoded. The anatomy GLB now mounts into its dedicated canvas host for correct
+  sizing and loading behavior. Frontend checks/tests/build remain passing.
+- Day 13 auth regression fix: the rebuilt patient dashboard now explicitly awaits
+  `initializeProtectedSession()` before starting appointment/history/consultation
+  requests, preventing protected calls from racing session restoration during route
+  navigation or hard refresh. Existing shared refresh, JWT, RBAC and redirect rules
+  remain unchanged. Astro checks, ESLint and diff checks pass; authenticated browser
+  navigation still requires a valid synthetic browser session for final QA.
+- Day 13 unified shell pass: protected pages now share a compact horizontal
+  navigation shell through `WorkspaceLayout` instead of the legacy sidebar, with
+  responsive mobile wrapping, charcoal surfaces and electric-blue active states.
+  Existing page-specific API workflows remain unchanged; patient dashboard keeps
+  the dedicated three-column anatomy workspace.
+- Day 13 page modules: added page-specific appointment/discovery cards, filter
+  grids, record surfaces, document panels, chat bubbles/composer layout and
+  responsive report/admin table treatment in the shared premium stylesheet. API
+  scripts remain unchanged and continue to render real data. Frontend check,
+  lint and 34 tests pass; production build completed in 8.82 seconds. The known
+  583 kB Three.js chunk warning remains the primary optimization blocker.
+- Day 13 component rebuild: replaced patient appointments, doctor discovery,
+  documents and AI chat page markup with dedicated headings, tabs, calendar/upload
+  modules, responsive card grids, chat sidebar/composer and status surfaces. Existing
+  TypeScript API renderers continue to target their original IDs and preserve real
+  data, reviews, cancellation, uploads, streaming and citations. Check, lint, 34
+  tests and production build pass.
+- Day 13 remaining page components: added structured patient records/report
+  headings, health summary metrics and fact-level comprehensive report rendering;
+  introduced a live-data doctor dashboard with appointment metrics/actions; added
+  upload/document, report and admin status-card styling without changing API
+  handlers. Frontend check, lint, 34 tests and production build pass.
+- Day 13 refresh diagnostics: categorized backend refresh failures as missing/unknown,
+  replayed/revoked, expired or inactive-user without logging tokens; cross-tab token
+  handoff timeout increased to 500 ms to avoid rotating the same cookie concurrently.
+  Focused frontend checks/tests pass (34). Backend integration execution remains
+  blocked by Neon DNS resolution in this environment.
+
+- Day 13 security/deployment readiness: added `DAY_13_REPORT.md` and
+  `DEPLOYMENT_CHECKLIST.md`. Confirmed existing auth/RBAC/CSRF, signed SOAP
+  immutability, upload authorization, Markdown sanitization, secret ignore rules
+  and anatomy attribution. npm audit was blocked by registry DNS; live Neon/Qdrant
+  checks remain environment-dependent. Public-demo blockers are documented.
+- Day 13 final AI UX pass: replaced the hand-rolled Markdown formatter with
+  `marked` GFM parsing plus DOMPurify sanitization, added readable expandable
+  citations, copy controls, unavailable historical-placeholder handling,
+  aligned user/assistant bubbles and conversation-state hiding for welcome UI.
+  Frontend checks, lint, 34 tests and build pass. Browser timing measurement was
+  blocked because the local dev server was not running; no performance number is
+  claimed. The Three.js chunk warning remains open.
+- Day 13 performance verification: confirmed FastEmbed model reuse is already
+  protected by an LRU cache and anatomy loading is intersection-lazy/offscreen
+  paused; ordinary pages do not include the anatomy component. Local web and API
+  health probes both timed out, so cold/warm navigation, auth restoration, API,
+  Groq TTFT and GLB timings could not be measured honestly. No invented timing or
+  unsafe cache was added.
+Session close (Day 11–13): comprehensive reports/PDF routes, admin management UI,
+doctor workspace and page components are locally implemented. Frontend check reported
+0 errors, 34 tests passed and production build passed. Authenticated browser PDF
+verification, live backend security/performance tests and Neon/Qdrant checks remain
+pending. The existing admin `usersPage` lint error and credential rotation remain
+documented blockers.
+Final session verification (15 Dec 2026): frontend tests 34/34 passed, production
+build passed, and Astro check completed with 0 errors. ESLint still fails on the
+known unused `usersPage` binding in `admin/dashboard.astro`. Backend pytest stopped
+during fixture setup because the configured Neon test host could not resolve; no
+backend pass count is claimed. Authenticated PDF/browser workflow verification,
+performance measurements, live Neon/Qdrant checks and credential rotation remain
+release blockers.
