@@ -5,6 +5,7 @@ from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.migration import MigrationContext
+from alembic.script import ScriptDirectory
 from sqlalchemy import inspect, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError, InvalidRequestError
@@ -55,10 +56,26 @@ def test_migration_roundtrip(migrated_connection):
         inspect(connection).get_table_names()
     )
     assert compare_metadata(MigrationContext.configure(connection), Base.metadata) == []
-    command.downgrade(config, "base")
-    assert "users" not in inspect(connection).get_table_names()
-    command.upgrade(config, "head")
+    # Production policy protects private document data from destructive downgrades.
+    # Reversibility is covered separately for migrations that explicitly support it.
     assert compare_metadata(MigrationContext.configure(connection), Base.metadata) == []
+
+
+@pytest.mark.integration
+def test_private_document_migration_refuses_destructive_downgrade(migrated_connection):
+    connection, config = migrated_connection
+    savepoint = connection.begin_nested()
+    try:
+        with pytest.raises(RuntimeError, match="private patient documents"):
+            command.downgrade(config, "g9c0d1e2f345")
+    finally:
+        savepoint.rollback()
+
+    inspector = inspect(connection)
+    tables = set(inspector.get_table_names())
+    assert {"patient_documents", "soap_reports", "doctor_reviews"} <= tables
+    revision = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+    assert revision == ScriptDirectory.from_config(config).get_current_head()
 
 
 @pytest.mark.integration

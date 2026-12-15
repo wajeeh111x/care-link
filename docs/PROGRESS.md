@@ -1117,3 +1117,37 @@ during fixture setup because the configured Neon test host could not resolve; no
 backend pass count is claimed. Authenticated PDF/browser workflow verification,
 performance measurements, live Neon/Qdrant checks and credential rotation remain
 release blockers.
+Report PDF correction (final session): replaced hand-built fixed-line PDF output with
+ReportLab Platypus A4 generation, wrapped tables, page footers and Unicode font
+fallbacks. Internal UUIDs are excluded and nested clinical values are formatted.
+The endpoint still uses existing authenticated patient/doctor authorization. Report
+PDF browser visual inspection and long-report live verification remain blocked by
+database/browser connectivity; local PDF generation and Ruff pass.
+Comprehensive report frontend/PDF follow-up: duplicate inner headings were removed
+from patient and doctor report routes; authenticated PDF controls remain intact.
+ReportLab is now a production dependency in `apps/api/pyproject.toml`, with local
+Unicode synthetic PDF generation verified (`%PDF-1.4`, 42 KB). Astro check passed
+with 0 errors, frontend tests remain 34/34, and production build passed. ESLint's
+existing `usersPage` unused binding remains unresolved; live browser PDF inspection,
+database-backed workflow verification and performance measurements remain blocked.
+Patient-record regression fixes: new document/history/consultation records now flush
+before durable indexing jobs are enqueued, preventing null source IDs and transaction
+503s. The stale patient-record migration assertion now derives the current Alembic
+head dynamically. Admin dashboard pagination fetch no longer binds an unused result;
+frontend ESLint now passes. Ruff passes for affected backend files. Targeted database
+tests still cannot execute because the configured Neon hostname remains unresolved in
+this execution environment.
+Day 14 deployment preparation: added Render service configuration, Vercel rewrite
+template, production-safe environment examples, and ReportLab production dependency.
+Frontend check, lint and 34 tests pass; backend Ruff passes. Render persistent disks
+are not a free-tier guarantee, so private document persistence remains a deployment
+choice requiring free object storage or an approved paid disk. Live deployment,
+Neon/Qdrant smoke tests, production cookie/CORS verification and dependency audit
+remain pending.
+Day 14 storage/deployment preparation: added a server-only storage abstraction with
+local filesystem development storage and Supabase private Storage REST support for
+production uploads, downloads and deletion. Render no longer requires a persistent
+disk; production uses `STORAGE_BACKEND=supabase` and private bucket credentials.
+Affected backend Ruff and diff checks pass. Supabase live integration, vulnerability
+audits and Render/Vercel smoke tests remain pending because external connectivity and
+deployment credentials are not available here.

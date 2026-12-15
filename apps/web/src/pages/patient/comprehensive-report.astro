@@ -2,7 +2,7 @@
 import WorkspaceLayout from "../../layouts/WorkspaceLayout.astro";
 import "../../styles/premium.css";
 ---
-<WorkspaceLayout title="Comprehensive report" role="patient"><div class="page-heading"><div><span class="eyebrow">CLINICAL OVERVIEW</span><h2>Comprehensive report</h2><p id="report-status" role="status">Loading report…</p></div><button class="button" id="download-report" type="button">Download PDF</button></div><main id="report" class="report-grid"></main></WorkspaceLayout>
+<WorkspaceLayout title="Comprehensive report" role="patient"><div class="page-heading"><div><span class="eyebrow">CLINICAL OVERVIEW</span><p id="report-status" role="status">Loading report…</p></div><button class="button" id="download-report" type="button">Download PDF</button></div><main id="report" class="report-grid"></main></WorkspaceLayout>
 <script>
   import { apiDownload, apiRequest } from "../../lib/auth";
   const status=document.querySelector<HTMLElement>("#report-status"), root=document.querySelector<HTMLElement>("#report"), download=document.querySelector<HTMLButtonElement>("#download-report");

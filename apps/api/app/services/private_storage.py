@@ -8,6 +8,7 @@ from os import replace
 from pathlib import Path
 from uuid import uuid4
 
+import httpx
 from pypdf import PdfReader
 
 _KEY_PATTERN = re.compile(r"^[0-9a-f]{32}\.(?:pdf|jpg|png)$")
@@ -100,6 +101,62 @@ class LocalPrivateStorage:
         path = self._path(file_key)
         return path if path.is_file() else None
 
+    def read(self, file_key: str) -> bytes | None:
+        path = self.resolve(file_key)
+        return path.read_bytes() if path else None
+
     def delete(self, file_key: str) -> None:
         path = self._path(file_key)
         path.unlink(missing_ok=True)
+
+
+class SupabasePrivateStorage:
+    """Private Supabase Storage adapter using the server-only service key."""
+
+    def __init__(self, url: str, service_key: str, bucket: str):
+        if not url or not service_key or not bucket:
+            raise ValueError("Supabase private storage is not configured")
+        self.base = f"{url.rstrip('/')}/storage/v1/object/{bucket}"
+        self.headers = {"Authorization": f"Bearer {service_key}", "apikey": service_key}
+
+    @staticmethod
+    def new_key(extension: str) -> str:
+        return LocalPrivateStorage.new_key(extension)
+
+    def store(self, file_key: str, content: bytes) -> None:
+        response = httpx.post(
+            f"{self.base}/{file_key}", content=content, headers=self.headers, timeout=30
+        )
+        response.raise_for_status()
+
+    def read(self, file_key: str) -> bytes | None:
+        response = httpx.get(
+            f"{self.base}/{file_key}",
+            headers={**self.headers, "Cache-Control": "no-cache"},
+            timeout=30,
+        )
+        if response.status_code in (400, 404):
+            return None
+        response.raise_for_status()
+        return response.content
+
+    def delete(self, file_key: str) -> None:
+        response = httpx.request(
+            "DELETE",
+            self.base,
+            json={"prefixes": [file_key]},
+            headers={**self.headers, "Content-Type": "application/json"},
+            timeout=30,
+        )
+        if response.status_code not in (200, 204, 404):
+            response.raise_for_status()
+
+
+def private_storage(settings):
+    if settings.storage_backend == "supabase":
+        return SupabasePrivateStorage(
+            settings.supabase_url,
+            settings.supabase_service_key.get_secret_value(),
+            settings.supabase_storage_bucket,
+        )
+    return LocalPrivateStorage(settings.private_storage_path)

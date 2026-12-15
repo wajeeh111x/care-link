@@ -15,7 +15,8 @@ from fastapi import (
     UploadFile,
     status,
 )
-from fastapi.responses import FileResponse
+from fastapi.responses import Response
+from httpx import HTTPError
 from pydantic import ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
@@ -53,7 +54,7 @@ from app.services.clinical_access import require_patient_link
 from app.services.indexing_jobs import enqueue_indexing
 from app.services.private_storage import (
     InvalidPatientUpload,
-    LocalPrivateStorage,
+    private_storage,
     validate_patient_upload,
 )
 
@@ -216,6 +217,7 @@ def create_history_item(
             after_state=_history_snapshot(item),
         )
     )
+    session.flush()
     enqueue_indexing(session, user.id, item.id, "medical_history", "upsert")
     session.commit()
     session.refresh(item)
@@ -404,6 +406,7 @@ def create_consultation(
         provenance="clinician_documented",
     )
     session.add(item)
+    session.flush()
     enqueue_indexing(session, appointment.patient_id, item.id, "consultation", "upsert")
     session.commit()
     session.refresh(item)
@@ -477,11 +480,11 @@ async def upload_my_document(
     except InvalidPatientUpload as exc:
         raise HTTPException(422, str(exc)) from None
 
-    storage = LocalPrivateStorage(settings.private_storage_path)
+    storage = private_storage(settings)
     file_key = storage.new_key(validated.extension)
     try:
         storage.store(file_key, content)
-    except OSError:
+    except (OSError, HTTPError, ValueError):
         raise HTTPException(503, "Private document storage is unavailable") from None
     document = PatientDocument(
         patient_id=user.id,
@@ -497,6 +500,7 @@ async def upload_my_document(
         processing_status="processed" if validated.extracted_text else "needs_review",
     )
     session.add(document)
+    session.flush()
     enqueue_indexing(session, user.id, document.id, "document", "upsert")
     try:
         session.commit()
@@ -541,16 +545,16 @@ def update_my_document(
 
 
 def _download_response(document: PatientDocument, settings: Settings):
-    storage = LocalPrivateStorage(settings.private_storage_path)
+    storage = private_storage(settings)
     try:
-        path = storage.resolve(document.file_key)
-    except (OSError, ValueError):
+        content = storage.read(document.file_key)
+    except (OSError, HTTPError, ValueError):
         raise HTTPException(404, "Document not found") from None
-    if path is None:
+    if content is None:
         raise HTTPException(404, "Document not found")
     extension = document.file_key.rsplit(".", 1)[-1]
-    return FileResponse(
-        path,
+    return Response(
+        content,
         media_type=document.mime_type,
         filename=f"carelink-document-{document.id}.{extension}",
         headers={

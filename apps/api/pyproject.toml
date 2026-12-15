@@ -23,6 +23,7 @@ dependencies = [
     "qdrant-client>=1.14,<2",
     "python-multipart>=0.0.20,<1",
     "pypdf>=5,<7",
+    "reportlab>=5,<6",
     "fastembed>=0.4,<1",
 ]
 

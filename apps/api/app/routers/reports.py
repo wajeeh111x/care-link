@@ -1,4 +1,6 @@
+import io
 import json
+import os
 from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
@@ -6,6 +8,14 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
+from reportlab.lib import colors
+from reportlab.lib.enums import TA_CENTER
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+from reportlab.lib.units import mm
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.platypus import Paragraph, SimpleDocTemplate, Table, TableStyle
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -188,36 +198,137 @@ def doctor_report(
 
 
 def _pdf(report: dict) -> bytes:
-    lines = [
-        "CareLink Comprehensive Medical Report",
-        "Synthetic demonstration - doctor review required",
-        f"Generated: {datetime.now(UTC).isoformat()}",
-        f"Patient: {report['patient']['full_name']}",
-        "RECORDED FACTS",
+    buffer = io.BytesIO()
+    font = "Helvetica"
+    for path in ("C:/Windows/Fonts/arial.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"):
+        if os.path.exists(path):
+            try:
+                pdfmetrics.registerFont(TTFont("CareLinkUnicode", path))
+                font = "CareLinkUnicode"
+                break
+            except (OSError, ValueError):
+                pass
+    styles = getSampleStyleSheet()
+    styles.add(
+        ParagraphStyle(
+            name="ReportTitle",
+            parent=styles["Title"],
+            fontName=font,
+            textColor=colors.HexColor("#12345b"),
+            alignment=TA_CENTER,
+            spaceAfter=8,
+        )
+    )
+    styles.add(
+        ParagraphStyle(
+            name="Section",
+            parent=styles["Heading2"],
+            fontName=font,
+            textColor=colors.HexColor("#1769aa"),
+            spaceBefore=12,
+            spaceAfter=6,
+        )
+    )
+    body = ParagraphStyle(
+        name="BodyCare", parent=styles["BodyText"], fontName=font, leading=14, spaceAfter=4
+    )
+
+    def safe(value):
+        return (
+            str(value if value not in (None, "") else "Not documented")
+            .replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+        )
+
+    def value_text(value):
+        if isinstance(value, dict):
+            hidden = {"id", "patient_id", "doctor_id", "appointment_id", "source_id"}
+            return (
+                " · ".join(
+                    f"{k.replace('_', ' ').title()}: {value_text(v)}"
+                    for k, v in value.items()
+                    if k not in hidden and v not in (None, "")
+                )
+                or "Not documented"
+            )
+        if isinstance(value, list):
+            return "; ".join(value_text(v) for v in value) or "Not documented"
+        return safe(value)
+
+    story = [
+        Paragraph("CareLink Comprehensive Medical Report", styles["ReportTitle"]),
+        Paragraph("Synthetic demonstration · Doctor review required", body),
+        Paragraph(f"Generated: {datetime.now(UTC).isoformat()}", body),
+        Paragraph(f"Patient: {safe(report['patient']['full_name'])}", body),
     ]
     for key, values in report["recorded"].items():
-        lines.append(key.replace("_", " ").title())
-        lines.extend(json.dumps(value, default=str)[:110] for value in values)
-    lines.append("SIGNED SOAP REPORTS")
-    lines.extend(json.dumps(value, default=str)[:110] for value in report["signed_soap"])
-    lines.append("SOURCES")
-    lines.extend(json.dumps(value, default=str)[:110] for value in report["sources"])
+        story.append(Paragraph(key.replace("_", " ").title(), styles["Section"]))
+        rows = [[Paragraph(value_text(v), body)] for v in values] or [
+            [Paragraph("No documented information.", body)]
+        ]
+        table = Table(rows, colWidths=[170 * mm])
+        table.setStyle(
+            TableStyle(
+                [
+                    ("BOX", (0, 0), (-1, -1), 0.4, colors.HexColor("#d7e2ef")),
+                    ("INNERGRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#e7eef5")),
+                    ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#f7faff")),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 8),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+                ]
+            )
+        )
+        story.append(table)
+    story.append(Paragraph("Signed SOAP Reports", styles["Section"]))
+    for soap in report["signed_soap"]:
+        for key in ("subjective", "objective", "assessment", "plan"):
+            story.append(Paragraph(f"{key.title()}: {value_text(soap.get(key))}", body))
+        for addendum in soap.get("addenda", []):
+            addendum_text = value_text(addendum.get("content"))
+            addendum_date = value_text(addendum.get("created_at"))
+            story.append(
+                Paragraph(
+                    f"Addendum ({addendum_date}): {addendum_text}",
+                    body,
+                )
+            )
+    story.append(Paragraph("Sources", styles["Section"]))
+    for source in report["sources"]:
+        source_type = safe(source.get("source_type", "Source").title())
+        source_reference = safe(source.get("source_reference") or "Authorized record")
+        story.append(
+            Paragraph(
+                f"{source_type}: {source_reference}",
+                body,
+            )
+        )
     if report.get("ai_narrative"):
-        lines.extend(["AI-GENERATED NARRATIVE - VERIFY BEFORE USE", report["ai_narrative"]])
-    lines = [line.replace("(", "\\(").replace(")", "\\)") for line in lines]
-    content = (
-        "BT /F1 9 Tf 50 760 Td " + " Tj 0 -14 Td ".join(f"({line})" for line in lines) + " Tj ET"
-    )
-    pdf = (
-        "%PDF-1.4\n1 0 obj<< /Type /Catalog /Pages 2 0 R >>endobj\n"
-        "2 0 obj<< /Type /Pages /Kids [4 0 R] /Count 1 >>endobj\n"
-        "3 0 obj<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>endobj\n"
-        "4 0 obj<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
-        "/Resources<< /Font<< /F1 3 0 R >> >> /Contents 5 0 R >>endobj\n"
-        f"5 0 obj<< /Length {len(content.encode())} >>stream\n{content}\n"
-        "endstream endobj\ntrailer<< /Root 1 0 R >>\n%%EOF"
-    )
-    return pdf.encode()
+        story.extend(
+            [
+                Paragraph("AI-generated summary · Verify before use", styles["Section"]),
+                Paragraph(safe(report["ai_narrative"]).replace("\n", "<br/>"), body),
+            ]
+        )
+
+    def footer(canvas, doc):
+        canvas.saveState()
+        canvas.setFont(font, 8)
+        canvas.setFillColor(colors.HexColor("#63758b"))
+        canvas.drawString(20 * mm, 12 * mm, "CareLink · Synthetic data demonstration")
+        canvas.drawRightString(190 * mm, 12 * mm, f"Page {doc.page}")
+        canvas.restoreState()
+
+    SimpleDocTemplate(
+        buffer,
+        pagesize=A4,
+        rightMargin=20 * mm,
+        leftMargin=20 * mm,
+        topMargin=18 * mm,
+        bottomMargin=20 * mm,
+        title="CareLink Comprehensive Medical Report",
+    ).build(story, onFirstPage=footer, onLaterPages=footer)
+    return buffer.getvalue()
 
 
 @router.get("/me/comprehensive-report.pdf")

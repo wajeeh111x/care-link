@@ -56,6 +56,10 @@ class Settings(BaseSettings):
 
     # Private local storage for development demos; never mount this directory as static.
     private_storage_path: Path = ROOT_DIR / "storage" / "private"
+    storage_backend: Literal["local", "supabase"] = "local"
+    supabase_url: str = ""
+    supabase_service_key: SecretStr = SecretStr("")
+    supabase_storage_bucket: str = "carelink-private"
     max_upload_size_bytes: int = Field(default=10_485_760, ge=1_048_576, le=50_000_000)
 
     @field_validator("private_storage_path")

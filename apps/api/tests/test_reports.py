@@ -1,3 +1,7 @@
+from io import BytesIO
+
+from pypdf import PdfReader
+
 from app.routers.reports import ReportResponse, _pdf
 
 
@@ -9,7 +13,15 @@ def test_report_response_separates_recorded_and_ai_sections():
 
 def test_pdf_contains_report_notice_and_header():
     pdf = _pdf(
-        {"patient": {"full_name": "Synthetic Patient"}, "recorded": {}, "signed_soap": [], "sources": []}
+        {
+            "patient": {"full_name": "Synthetic Patient"},
+            "recorded": {},
+            "signed_soap": [],
+            "sources": [],
+        }
     )
     assert pdf.startswith(b"%PDF-1.4")
-    assert b"Synthetic demonstration" in pdf
+    text = "\n".join(page.extract_text() or "" for page in PdfReader(BytesIO(pdf)).pages)
+    assert "Synthetic demonstration" in text
+    assert "CareLink Comprehensive Medical Report" in text
+    assert "Synthetic Patient" in text

@@ -56,7 +56,10 @@ test-results/
 /data/
 /uploads/
 /storage/
+**/storage/
 /models/
+**/.test-model-cache/
+.test-model-cache/
 /tmp/
 /temp/
 *.sqlite

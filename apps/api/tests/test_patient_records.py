@@ -2,6 +2,8 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
+from alembic.config import Config
+from alembic.script import ScriptDirectory
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
@@ -391,7 +393,8 @@ def test_timeline_combines_patient_events_and_is_patient_scoped(records_context)
 def test_private_document_migration_and_constraints_exist(registration_engine):
     with registration_engine.connect() as connection:
         revision = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-        assert revision == "i2e3f4a5b678"
+        config_path = Settings.model_config["env_file"].parent / "apps/api/alembic.ini"
+        assert revision == ScriptDirectory.from_config(Config(str(config_path))).get_current_head()
         table = connection.execute(text("SELECT to_regclass('patient_documents')")).scalar_one()
         assert table is not None
         constraints = set(
