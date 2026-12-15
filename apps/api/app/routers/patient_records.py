@@ -553,11 +553,12 @@ def _download_response(document: PatientDocument, settings: Settings):
     if content is None:
         raise HTTPException(404, "Document not found")
     extension = document.file_key.rsplit(".", 1)[-1]
+    safe_name = f"carelink-document-{document.id}.{extension}"
     return Response(
         content,
         media_type=document.mime_type,
-        filename=f"carelink-document-{document.id}.{extension}",
         headers={
+            "Content-Disposition": f'attachment; filename="{safe_name}"',
             "Cache-Control": "private, no-store",
             "X-Content-Type-Options": "nosniff",
             "Content-Security-Policy": "default-src 'none'; sandbox",
