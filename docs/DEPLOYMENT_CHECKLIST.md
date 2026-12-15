@@ -14,6 +14,23 @@
 - [ ] Set `PUBLIC_API_URL` to the HTTPS Render `/api/v1` URL; never expose Groq, JWT or database secrets.
 - [ ] Verify direct navigation, refresh, login, logout and cross-origin credentials.
 
+## Optional Vercel backend project
+
+- Root directory: `apps/api`.
+- Entry point: `api/index.py`, exporting `app = create_app()`.
+- Runtime: Python 3.12 with Fluid Compute enabled in the project settings.
+- Health check: `/api/v1/health`.
+- Set `DATABASE_URL`, `CORS_ORIGINS`, JWT, Supabase, Qdrant and Groq values only
+  in Vercel environment settings. Never commit them.
+- Set `INDEXING_WORKER_ENABLED=false`; the continuous lifespan worker is for
+  Render/local processes. Durable jobs require a bounded authenticated processor
+  invocation or Render worker until a Vercel Cron/Workflow is authorized.
+- Vercel Functions cap request/response bodies at 4.5 MB. Route larger private
+  document uploads directly through Supabase signed uploads; keep extraction and
+  indexing server-side after storage confirmation.
+- FastEmbed caches must use `/tmp` and are ephemeral; PostgreSQL/Qdrant remain
+  authoritative external services.
+
 ## Data and operations
 
 - [ ] PostgreSQL remains the source of truth; verify current Alembic head and drift.
