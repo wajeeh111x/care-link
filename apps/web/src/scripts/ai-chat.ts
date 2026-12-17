@@ -5,5 +5,124 @@ import { createConversation, listConversations, listMessages, streamQuestion, ty
 const status=document.querySelector<HTMLElement>("#chat-status"),messages=document.querySelector<HTMLElement>("#chat-messages"),history=document.querySelector<HTMLElement>("#chat-history"),form=document.querySelector<HTMLFormElement>("#chat-form"),input=document.querySelector<HTMLTextAreaElement>("#chat-input"),stop=document.querySelector<HTMLButtonElement>("#chat-stop");let current:string|null=null,controller:AbortController|null=null;const patientId=new URLSearchParams(location.search).get("patient_id")??undefined;const esc=(v:string)=>v.replace(/[&<>\"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]??c));const md=(v:string)=>DOMPurify.sanitize(marked.parse(v,{gfm:true,breaks:true}) as string,{USE_PROFILES:{html:true}});const say=(v:string)=>{if(status)status.textContent=v};
 function cite(items:ChatCitation[]|undefined){if(!items?.length)return null;const s=document.createElement("details");s.className="chat-citations";const summary=document.createElement("summary");summary.textContent=`Authorized sources (${items.length})`;s.append(summary);const ul=document.createElement("ul");items.forEach(x=>{const li=document.createElement("li"),a=document.createElement("a");a.href=document.querySelector<HTMLElement>("[data-role]")?.dataset.role==="doctor"&&patientId?`/doctor/patient-records?patient_id=${encodeURIComponent(patientId)}`:"/patient/medical-history";a.textContent=x.source_reference||`${x.source_type} record`;li.append(a);ul.append(li)});s.append(ul);return s}
 function add(m:Pick<ChatMessage,"role"|"content"|"citations">){const c=document.createElement("article"),i=document.createElement("span"),b=document.createElement("div");c.className=`chat-message ${m.role}`;i.className="message-icon";i.textContent=m.role==="assistant"?"⌁":"You";c.append(i);b.className="chat-message-body";b.innerHTML=m.role==="assistant"?(m.content.includes("[streamed response]")?"<p class='unavailable-history'>Historical response unavailable.</p>":md(m.content)):`<p>${esc(m.content)}</p>`;c.append(b);if(m.role==="assistant"&&m.content&&!m.content.includes("[streamed response]")){const a=document.createElement("button");a.type="button";a.className="copy-message";a.textContent="Copy";a.onclick=()=>void navigator.clipboard?.writeText(m.content);c.append(a)}const sources=cite(m.citations);if(sources)c.append(sources);messages?.append(c);return c}
-function render(items:ChatMessage[]){if(!messages)return;messages.replaceChildren();items.forEach(add);messages.scrollTop=messages.scrollHeight}async function open(id:string){current=id;render(await listMessages(id))}async function load(){const xs=await listConversations();history?.replaceChildren(...xs.map((x:ChatConversation)=>{const b=document.createElement("button");b.type="button";b.className=x.id===current?"active":"";b.textContent=x.title||"Medical history";b.onclick=()=>void open(x.id);return b}));if(xs[0]&&!current)await open(xs[0].id)}
-document.querySelector("#new-chat")?.addEventListener("click",async()=>{const x=await createConversation(patientId);current=x.id;await load();await open(x.id)});stop?.addEventListener("click",()=>controller?.abort());form?.addEventListener("submit",async e=>{e.preventDefault();const q=input?.value.trim()??"";if(!q||!current||controller)return;controller=new AbortController();stop?.removeAttribute("hidden");say("Thinking from authorized records…");add({role:"user",content:q,citations:[]});const card=add({role:"assistant",content:"",citations:[]}),body=card.querySelector<HTMLElement>(".chat-message-body");let raw="";try{await streamQuestion(current,q,t=>{raw+=t;if(body)body.innerHTML=md(raw);if(messages)messages.scrollTop=messages.scrollHeight},controller.signal,x=>{const s=cite(x);if(s)card.append(s)});if(input)input.value="";say("Response grounded in retrieved records.")}catch(err){card.remove();say(err instanceof Error&&err.name==="AbortError"?"Generation stopped.":err instanceof Error?err.message:"Unable to generate a response.")}finally{controller=null;stop?.setAttribute("hidden","true")}});initializeProtectedSession().then(load).catch(err=>say(err instanceof Error?err.message:"Unable to load chat."));
+function render(items:ChatMessage[]){if(!messages)return;messages.replaceChildren();items.forEach(add);messages.scrollTop=messages.scrollHeight}
+const context = document.querySelector<HTMLInputElement>("#patient-context");
+const isDoctor = document.querySelector('.ai-page[data-role="doctor"]') !== null;
+let selected = patientId;
+let busy = true;
+
+async function openChat(chat: ChatConversation) {
+  const items = await listMessages(chat.id);
+  current = chat.id;
+  selected = chat.patient_id;
+  if (context) context.value = selected;
+  render(items);
+  say("");
+}
+
+async function run(action: () => Promise<void>) {
+  if (busy) return;
+  busy = true;
+  try {
+    await action();
+  } catch (error) {
+    say(error instanceof Error ? error.message : "Unable to open chat.");
+  } finally {
+    busy = false;
+  }
+}
+
+function sidebar(items: ChatConversation[]) {
+  history?.replaceChildren(...items.map(chat => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = chat.id === current ? "active" : "";
+    button.textContent = chat.title || "Medical history";
+    button.onclick = () => void run(async () => {
+      await openChat(chat);
+      sidebar(items);
+    });
+    return button;
+  }));
+}
+
+async function refreshHistory() {
+  const items = await listConversations();
+  return patientId ? items.filter(chat => chat.patient_id === patientId) : items;
+}
+
+async function newChat() {
+  if (isDoctor && !selected) {
+    say("Open AI assistant from a patient's records to select a patient.");
+    return;
+  }
+  const chat = await createConversation(selected);
+  current = chat.id;
+  selected = chat.patient_id;
+  if (context) context.value = selected;
+  render([]);
+  say("");
+  sidebar(await refreshHistory());
+}
+
+document.querySelector("#new-chat")?.addEventListener("click", () => void run(newChat));
+stop?.addEventListener("click", () => controller?.abort());
+document.querySelectorAll<HTMLButtonElement>(".prompt-grid button").forEach(button => {
+  button.addEventListener("click", () => {
+    if (!input || !form || busy) return;
+    input.value = button.dataset.prompt ?? button.textContent?.trim() ?? "";
+    input.focus();
+    form.requestSubmit();
+  });
+});
+
+form?.addEventListener("submit", event => {
+  event.preventDefault();
+  const question = input?.value.trim();
+  if (!question || !input) return;
+  void run(async () => {
+    if (!current) await newChat();
+    if (!current) return;
+    const id = current;
+    controller = new AbortController();
+    stop?.removeAttribute("hidden");
+    say("Searching authorized records…");
+    const userCard = add({role:"user", content:question});
+    const card = add({role:"assistant", content:""});
+    const body = card.querySelector<HTMLElement>(".chat-message-body");
+    let raw = "";
+    try {
+      await streamQuestion(id, question, token => {
+        raw += token;
+        if (body) body.innerHTML = md(raw);
+        if (messages) messages.scrollTop = messages.scrollHeight;
+      }, controller.signal, citations => {
+        const sources = cite(citations);
+        if (sources) card.append(sources);
+      });
+      if (!raw.trim()) throw new Error("Empty response");
+      if (input.value.trim() === question) input.value = "";
+      say("Response complete.");
+    } catch (error) {
+      userCard.remove();
+      card.remove();
+      say(error instanceof Error && error.name === "AbortError"
+        ? "Generation stopped."
+        : "Could not complete the answer. Your question is available to retry.");
+    } finally {
+      controller = null;
+      stop?.setAttribute("hidden", "true");
+    }
+  });
+});
+
+initializeProtectedSession().then(async () => {
+  const items = await refreshHistory();
+  sidebar(items);
+  if (items[0] && (!isDoctor || patientId)) {
+    await openChat(items[0]);
+    sidebar(items);
+  } else {
+    say(isDoctor && !patientId ? "Select a recent chat or open AI assistant from patient records." : "Ask a question to start.");
+  }
+}).catch(() => say("Unable to load chat. Please refresh.")).finally(() => { busy = false; });
