@@ -15,6 +15,7 @@ from app.routers.auth import get_current_user
 from app.services.clinical_access import require_patient_link
 from app.services.groq_client import GroqClient, LLMProviderError
 from app.services.rag import grounded_stream
+from app.services.text_embeddings import EmbeddingUnavailable
 
 router = APIRouter(prefix="/chat", tags=["Medical history chat"])
 
@@ -113,7 +114,6 @@ def ask(
     session.add(
         ConversationMessage(conversation_id=conversation.id, role="user", content=data.question)
     )
-    session.commit()
     greeting = r"(?:hi|hello|hey|good morning|good afternoon|good evening)[!. ]*"
     if re.fullmatch(greeting, data.question.strip(), re.I):
         message = "Hello. I can help you review authorized medical records."
@@ -141,6 +141,8 @@ def ask(
             lambda patient: patient == str(conversation.patient_id),
             lambda payload: True,
         )
+    except EmbeddingUnavailable as exc:
+        raise HTTPException(503, "Record search is temporarily unavailable") from exc
     except LLMProviderError as exc:
         raise HTTPException(503, str(exc)) from exc
     citations = []
@@ -160,6 +162,8 @@ def ask(
                 or source.source_type.replace("_", " ").title(),
             }
         )
+
+    session.commit()
 
     def persist_stream():
         parts: list[str] = []

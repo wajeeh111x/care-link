@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import dataclass
 from functools import lru_cache
@@ -81,12 +82,14 @@ def _models(cache_dir: str, dense_model: str, sparse_model: str):
 
 def embed_chunks(
     chunks: list[TextChunk],
-    cache_dir: str | Path = "storage/models",
+    cache_dir: str | Path | None = None,
     dense_model: str = DEFAULT_DENSE_MODEL,
     sparse_model: str = DEFAULT_SPARSE_MODEL,
 ) -> list[EmbeddedChunk]:
     if not chunks:
         return []
+    if cache_dir is None:
+        cache_dir = "/tmp/carelink/models" if os.getenv("VERCEL") == "1" else "storage/models"
     dense, sparse = _models(str(Path(cache_dir)), dense_model, sparse_model)
     dense_vectors = list(dense.embed([chunk.text for chunk in chunks]))
     sparse_vectors = list(sparse.embed([chunk.text for chunk in chunks]))
