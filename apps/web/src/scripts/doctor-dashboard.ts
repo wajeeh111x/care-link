@@ -133,6 +133,24 @@ async function startDashboard() {
     .catch(() => {
       /* Keep the layout heading if the profile is unavailable. */
     });
+  const reviews = document.createElement("details");
+  totals.after(reviews);
+  const summary = document.createElement("summary");
+  summary.textContent = "Loading patient ratings…";
+  summary.style.cursor = "pointer";
+  reviews.append(summary);
+  void apiRequest<{average:number; count:number; recent:{rating:number; feedback:string|null}[]}>("/reviews/received")
+    .then(data => {
+      summary.textContent = data.count
+        ? "★ " + data.average.toFixed(1) + " / 5 · Patient reviews (" + data.count + ")"
+        : "No patient reviews yet";
+      for (const item of data.recent) {
+        const line = document.createElement("p");
+        line.textContent = item.rating + "/5" + (item.feedback ? " · " + item.feedback : "");
+        line.style.overflowWrap = "anywhere";
+        reviews.append(line);
+      }
+    }).catch(() => { summary.textContent = "Patient ratings unavailable"; });
   const linked = listLinkedPatients("").catch(() => []);
   const items: Appointment[] = [];
   for (let page = 1; ; page++) {

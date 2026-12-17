@@ -1,4 +1,4 @@
-import { restoreSession } from "../lib/auth";
+import { initializeProtectedSession } from "../lib/auth";
 import {
   archiveDocument, archiveHistory, createHistory, downloadDocument, getTimeline,
   historyPayload, listConsultations, listDocuments, listHistory, uploadDocument,
@@ -99,6 +99,7 @@ function renderTimeline(items: TimelineItem[]): void {
 async function renderConsultations(): Promise<void> {
   if (!consultationList) return;
   const page = await listConsultations();
+  count("consultation-count", page.total);
   consultationList.replaceChildren();
   if (!page.items.length) { consultationList.append(node("p", "No completed consultations are available yet.", "empty-state")); return; }
   const doctors = new Map<string, string>();
@@ -128,9 +129,32 @@ async function renderSoap(): Promise<void> {
   }
 }
 
+function count(id: string, value: number) {
+  const target = document.getElementById(id);
+  if (target) target.textContent = String(value);
+}
+
 async function reload(): Promise<void> {
-  const [history, documents, timeline] = await Promise.all([listHistory(), listDocuments(), getTimeline()]);
-  renderHistory(history.items); renderDocuments(documents.items); renderTimeline(timeline.items); await renderConsultations(); await renderSoap();
+  async function section(target: HTMLElement | null, title: string, load: () => Promise<void>) {
+    if (!target) return;
+    try { await load(); }
+    catch { target.textContent = "Unable to load " + title + ". Refresh to retry."; }
+  }
+  await Promise.all([
+    section(historyList, "history", async () => {
+      const data = await listHistory();
+      renderHistory(data.items);
+      count("record-count", data.total);
+    }),
+    section(documentList, "documents", async () => {
+      const data = await listDocuments();
+      renderDocuments(data.items);
+      count("document-count", data.total);
+    }),
+    section(timelineList, "timeline", async () => renderTimeline((await getTimeline()).items)),
+    section(consultationList, "consultations", renderConsultations),
+    section(soapList, "signed reports", renderSoap),
+  ]);
 }
 
 kindSelect?.addEventListener("change", () => {
@@ -170,7 +194,7 @@ uploadForm?.addEventListener("submit", async event => {
   finally { if (submit) submit.disabled = false; }
 });
 
-void restoreSession().then(async user => {
+void initializeProtectedSession().then(async user => {
   if (user.role !== "patient") { window.location.assign(`/${user.role}/dashboard`); return; }
   message("Your records are private to your account."); await reload();
 }).catch(showError);
