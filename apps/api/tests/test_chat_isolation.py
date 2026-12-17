@@ -9,7 +9,7 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
-from app.routers import chat
+from app.routers import chat, reports
 
 
 def test_chat_isolation_and_revocation(monkeypatch):
@@ -18,6 +18,8 @@ def test_chat_isolation_and_revocation(monkeypatch):
     )
     app = FastAPI()
     app.include_router(chat.router)
+    app.include_router(reports.router)
+    app.dependency_overrides[reports.require_verified_doctor] = lambda: user
     doctor, patient, other = uuid4(), uuid4(), uuid4()
     user = SimpleNamespace(id=doctor, role="doctor")
     app.dependency_overrides[chat.get_current_user] = lambda: user
@@ -83,6 +85,13 @@ def test_chat_isolation_and_revocation(monkeypatch):
         assert client.get(url).json() == []
         assert client.get(path).status_code == 404
         assert client.post(path, json={"question": "summary"}).status_code == 404
+        for suffix in ("", ".pdf"):
+            assert (
+                client.get(
+                    f"/patients/{patient}/comprehensive-report{suffix}"
+                ).status_code
+                == 404
+            )
         for state in ("cancelled", "requested", "completed"):
             db.execute(
                 text("UPDATE appointments SET status = :s WHERE doctor_id = :d"),
