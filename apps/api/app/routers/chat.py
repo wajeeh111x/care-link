@@ -10,8 +10,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.session import get_session
-from app.models import Conversation, ConversationMessage, MedicalHistoryItem, PatientDocument, User
+from app.models import Conversation, ConversationMessage, User
 from app.routers.auth import get_current_user
+from app.services.chat_records import current_records
 from app.services.clinical_access import require_patient_link
 from app.services.groq_client import GroqClient, LLMProviderError
 from app.services.rag import grounded_stream
@@ -85,6 +86,7 @@ def list_messages(
     )
     if conversation is None:
         raise HTTPException(404, "Conversation not found")
+    _patient_id(user, conversation.patient_id, session)
     return session.scalars(
         select(ConversationMessage)
         .where(ConversationMessage.conversation_id == conversation.id)
@@ -107,12 +109,13 @@ def ask(
     )
     if conversation is None:
         raise HTTPException(404, "Conversation not found")
-    if getattr(user.role, "value", user.role) == "doctor":
-        require_patient_link(session, user, conversation.patient_id)
+    _patient_id(user, conversation.patient_id, session)
     if conversation.title == "Medical history chat":
         conversation.title = data.question.strip()[:80] or conversation.title
     session.add(
-        ConversationMessage(conversation_id=conversation.id, role="user", content=data.question)
+        ConversationMessage(
+            conversation_id=conversation.id, role="user", content=data.question
+        )
     )
     greeting = r"(?:hi|hello|hey|good morning|good afternoon|good evening)[!. ]*"
     if re.fullmatch(greeting, data.question.strip(), re.I):
@@ -128,8 +131,6 @@ def ask(
         session.commit()
         return StreamingResponse(iter([message]), media_type="text/plain")
     qdrant = getattr(request.app.state, "qdrant_client", None)
-    if qdrant is None:
-        raise HTTPException(503, "Retrieval unavailable")
     settings = request.app.state.settings
     try:
         stream, sources = grounded_stream(
@@ -139,7 +140,8 @@ def ask(
             data.question,
             str(conversation.patient_id),
             lambda patient: patient == str(conversation.patient_id),
-            lambda payload: True,
+            lambda payload: payload.get("patient_id") == str(conversation.patient_id),
+            records=current_records(session, conversation.patient_id, data.question),
         )
     except EmbeddingUnavailable as exc:
         raise HTTPException(503, "Record search is temporarily unavailable") from exc
@@ -148,12 +150,6 @@ def ask(
     citations = []
     for source in sources:
         reference = source.source_reference
-        if source.source_type == "medical_history":
-            item = session.get(MedicalHistoryItem, UUID(source.source_id))
-            reference = item.name if item else reference
-        elif source.source_type == "document":
-            item = session.get(PatientDocument, UUID(source.source_id))
-            reference = item.title if item else reference
         citations.append(
             {
                 "source_id": source.source_id,
@@ -183,6 +179,7 @@ def ask(
                     )
                 )
                 session.commit()
+
     return StreamingResponse(
         persist_stream(),
         media_type="text/plain",

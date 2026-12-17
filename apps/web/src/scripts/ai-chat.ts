@@ -1,9 +1,10 @@
+import { uploadDocument } from "../lib/patient-records";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
 import { initializeProtectedSession } from "../lib/auth";
 import { createConversation, listConversations, listMessages, streamQuestion, type ChatCitation, type ChatConversation, type ChatMessage } from "../lib/chat";
 const status=document.querySelector<HTMLElement>("#chat-status"),messages=document.querySelector<HTMLElement>("#chat-messages"),history=document.querySelector<HTMLElement>("#chat-history"),form=document.querySelector<HTMLFormElement>("#chat-form"),input=document.querySelector<HTMLTextAreaElement>("#chat-input"),stop=document.querySelector<HTMLButtonElement>("#chat-stop");let current:string|null=null,controller:AbortController|null=null;const patientId=new URLSearchParams(location.search).get("patient_id")??undefined;const esc=(v:string)=>v.replace(/[&<>\"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]??c));const md=(v:string)=>DOMPurify.sanitize(marked.parse(v,{gfm:true,breaks:true}) as string,{USE_PROFILES:{html:true}});const say=(v:string)=>{if(status)status.textContent=v};
-function cite(items:ChatCitation[]|undefined){if(!items?.length)return null;const s=document.createElement("details");s.className="chat-citations";const summary=document.createElement("summary");summary.textContent=`Authorized sources (${items.length})`;s.append(summary);const ul=document.createElement("ul");items.forEach(x=>{const li=document.createElement("li"),a=document.createElement("a");a.href=document.querySelector<HTMLElement>("[data-role]")?.dataset.role==="doctor"&&patientId?`/doctor/patient-records?patient_id=${encodeURIComponent(patientId)}`:"/patient/medical-history";a.textContent=x.source_reference||`${x.source_type} record`;li.append(a);ul.append(li)});s.append(ul);return s}
+function cite(items:ChatCitation[]|undefined){if(!items?.length)return null;const s=document.createElement("details");s.className="chat-citations";const summary=document.createElement("summary");summary.textContent=`Authorized sources (${items.length})`;s.append(summary);const ul=document.createElement("ul");items.forEach(x=>{const li=document.createElement("li"),a=document.createElement("a");a.href=isDoctor && selected ? `/doctor/patient-records?patient_id=${encodeURIComponent(selected)}` : "/patient/records";a.textContent=x.source_reference||`${x.source_type} record`;li.append(a);ul.append(li)});s.append(ul);return s}
 function add(m:Pick<ChatMessage,"role"|"content"|"citations">){const c=document.createElement("article"),i=document.createElement("span"),b=document.createElement("div");c.className=`chat-message ${m.role}`;i.className="message-icon";i.textContent=m.role==="assistant"?"⌁":"You";c.append(i);b.className="chat-message-body";b.innerHTML=m.role==="assistant"?(m.content.includes("[streamed response]")?"<p class='unavailable-history'>Historical response unavailable.</p>":md(m.content)):`<p>${esc(m.content)}</p>`;c.append(b);if(m.role==="assistant"&&m.content&&!m.content.includes("[streamed response]")){const a=document.createElement("button");a.type="button";a.className="copy-message";a.textContent="Copy";a.onclick=()=>void navigator.clipboard?.writeText(m.content);c.append(a)}const sources=cite(m.citations);if(sources)c.append(sources);messages?.append(c);return c}
 function render(items:ChatMessage[]){if(!messages)return;messages.replaceChildren();items.forEach(add);messages.scrollTop=messages.scrollHeight}
 const context = document.querySelector<HTMLInputElement>("#patient-context");
@@ -65,7 +66,13 @@ async function newChat() {
   sidebar(await refreshHistory());
 }
 
-document.querySelector("#new-chat")?.addEventListener("click", () => void run(newChat));
+document.querySelector("#new-chat")?.addEventListener("click", () => void run(async () => {
+  current = null;
+  render([]);
+  history?.querySelector(".active")?.classList.remove("active");
+  if (input) { input.value = ""; input.focus(); }
+  say(isDoctor && !selected ? "Choose a patient from patient records." : "Ask a question to start.");
+}));
 stop?.addEventListener("click", () => controller?.abort());
 document.querySelectorAll<HTMLButtonElement>(".prompt-grid button").forEach(button => {
   button.addEventListener("click", () => {
@@ -103,6 +110,7 @@ form?.addEventListener("submit", event => {
       if (!raw.trim()) throw new Error("Empty response");
       if (input.value.trim() === question) input.value = "";
       say("Response complete.");
+      void refreshHistory().then(sidebar).catch(() => {});
     } catch (error) {
       userCard.remove();
       card.remove();
@@ -119,10 +127,30 @@ form?.addEventListener("submit", event => {
 initializeProtectedSession().then(async () => {
   const items = await refreshHistory();
   sidebar(items);
-  if (items[0] && (!isDoctor || patientId)) {
-    await openChat(items[0]);
-    sidebar(items);
-  } else {
-    say(isDoctor && !patientId ? "Select a recent chat or open AI assistant from patient records." : "Ask a question to start.");
-  }
+  say(isDoctor && !patientId ? "Select a recent chat or open AI assistant from patient records." : "Ask a question to start.");
 }).catch(() => say("Unable to load chat. Please refresh.")).finally(() => { busy = false; });
+
+
+const picker = document.querySelector<HTMLInputElement>("#chat-file");
+const upload = document.querySelector<HTMLButtonElement>("#chat-upload");
+const notice = document.querySelector<HTMLElement>("#upload-status");
+if (picker && upload && notice) {
+  upload.onclick = () => picker.click();
+  picker.onchange = async () => {
+    const file = picker.files?.[0];
+    picker.value = "";
+    if (!file) return;
+    upload.disabled = true;
+    notice.textContent = "Uploading…";
+    try {
+      const result = await uploadDocument(file.name.slice(0, 160), file);
+      notice.textContent = result.processing_status === "processed"
+        ? "Uploaded. Ask about this document."
+        : "Saved. Check processing status in Documents.";
+    } catch (error) {
+      notice.textContent = error instanceof Error ? error.message : "Upload failed. Please retry.";
+    } finally {
+      upload.disabled = false;
+    }
+  };
+}
