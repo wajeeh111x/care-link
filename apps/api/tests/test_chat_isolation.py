@@ -29,7 +29,10 @@ def test_chat_isolation_and_revocation(monkeypatch):
     with Session(engine) as db, TestClient(app) as client:
         app.dependency_overrides[chat.get_session] = lambda: db
         db.execute(
-            text("CREATE TABLE appointments (id TEXT, doctor_id TEXT, patient_id TEXT)")
+            text(
+                "CREATE TABLE appointments (id TEXT, doctor_id TEXT, "
+                "patient_id TEXT, status TEXT)"
+            )
         )
         db.execute(
             text(
@@ -46,7 +49,7 @@ def test_chat_isolation_and_revocation(monkeypatch):
             )
         )
         db.execute(
-            text("INSERT INTO appointments VALUES (:i, :d, :p)"),
+            text("INSERT INTO appointments VALUES (:i, :d, :p, 'confirmed')"),
             {"i": uuid4().hex, "d": doctor.hex, "p": patient.hex},
         )
         db.commit()
@@ -71,8 +74,24 @@ def test_chat_isolation_and_revocation(monkeypatch):
         assert client.post(path, json={"question": "summary"}).status_code == 404
         assert client.get(url).json() == []
         user.id, user.role = doctor, "doctor"
-        db.execute(text("DELETE FROM appointments"))
+        db.execute(text("UPDATE appointments SET status = 'cancelled'"))
+        db.execute(
+            text("INSERT INTO appointments VALUES (:i, :d, :p, 'completed')"),
+            {"i": uuid4().hex, "d": uuid4().hex, "p": patient.hex},
+        )
         db.commit()
         assert client.get(url).json() == []
         assert client.get(path).status_code == 404
         assert client.post(path, json={"question": "summary"}).status_code == 404
+        for state in ("cancelled", "requested", "completed"):
+            db.execute(
+                text("UPDATE appointments SET status = :s WHERE doctor_id = :d"),
+                {"s": state, "d": doctor.hex},
+            )
+            db.commit()
+            allowed = state == "completed"
+            assert bool(client.get(url).json()) == allowed
+            assert client.get(path).status_code == (200 if allowed else 404)
+            assert client.post(url, json={"patient_id": str(patient)}).status_code == (
+                201 if allowed else 404
+            )
