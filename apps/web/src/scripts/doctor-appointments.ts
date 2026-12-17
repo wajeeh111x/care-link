@@ -1,6 +1,94 @@
 import { appointmentActionReason, appointmentActions, generatePreVisitSummary, listAppointments, transition, type Appointment, type AppointmentAction } from '../lib/appointments';
-import { addSoapAddendum, generateSoapDraft, getDoctorSoap, signSoap, updateSoap } from '../lib/soap';
+import { type SoapReport, type SignedSoap, addSoapAddendum, generateSoapDraft, getDoctorSoap, signSoap, updateSoap } from '../lib/soap';
 import { calendarHours, moveCalendarDate, monthGridDates, weekDates, type CalendarView } from '../lib/calendar';
+function renderSoap(
+  editor: HTMLElement, trigger: HTMLButtonElement, report: SoapReport,
+  addenda: SignedSoap['addenda'], narrative?: string | null,
+) {
+  const signed = report.status === 'signed';
+  editor.replaceChildren();
+  editor.dataset.dirty = 'false';
+  trigger.textContent = signed ? 'View signed SOAP report' : 'View/Edit SOAP draft';
+  function paragraph(text: string) {
+    const p = document.createElement('p');
+    p.textContent = text;
+    editor.append(p);
+    return p;
+  }
+  function action(text: string) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = text;
+    editor.append(button);
+    return button;
+  }
+  const fields = ['subjective', 'objective', 'assessment', 'plan'] as const;
+  if (signed) {
+    paragraph('Signed SOAP report' + (report.signed_at ? ' · ' + new Date(report.signed_at).toLocaleString() : ''));
+    for (const key of fields) {
+      paragraph(key[0].toUpperCase() + key.slice(1) + ': ' + (report[key] || 'Not documented'));
+    }
+    for (const item of addenda) {
+      paragraph('Addendum (' + new Date(item.created_at).toLocaleString() + '): ' + item.content);
+    }
+    action('Add addendum').dataset.addendum = report.appointment_id;
+    return;
+  }
+  paragraph('Draft SOAP report — review before signing');
+  const inputs = fields.map(key => {
+    const label = document.createElement('label');
+    label.textContent = key[0].toUpperCase() + key.slice(1);
+    const field = document.createElement('textarea');
+    field.dataset.field = key;
+    field.rows = 3;
+    field.value = report[key] ?? '';
+    field.style.width = '100%';
+    label.append(field);
+    editor.append(label);
+    return field;
+  });
+  if (narrative !== undefined) paragraph(narrative || 'AI narrative unavailable.');
+  const status = paragraph('');
+  status.setAttribute('role', 'status');
+  const save = action('Save draft');
+  const sign = action('Review and sign');
+  function lock(busy: boolean) {
+    for (const field of inputs) field.readOnly = busy;
+    trigger.disabled = save.disabled = busy;
+    sign.disabled = busy || editor.dataset.dirty === 'true';
+  }
+  for (const field of inputs) field.oninput = () => {
+    editor.dataset.dirty = 'true';
+    sign.disabled = true;
+    status.textContent = 'Save changes before signing.';
+  };
+  save.onclick = async () => {
+    lock(true);
+    status.textContent = 'Saving…';
+    try {
+      const data = Object.fromEntries(inputs.map(field => [field.dataset.field!, field.value]));
+      const saved = await updateSoap(report.appointment_id, data);
+      inputs.forEach((field, i) => { field.value = saved[fields[i]] ?? ''; });
+      editor.dataset.dirty = 'false';
+      status.textContent = 'Draft saved.';
+    } catch {
+      status.textContent = 'Save failed. Your edits are still here. Try again.';
+    } finally { lock(false); }
+  };
+  sign.onclick = async () => {
+    if (sign.disabled || !window.confirm('Sign this SOAP report? Signed reports cannot be edited.')) return;
+    lock(true);
+    status.textContent = 'Signing…';
+    try {
+      const signedReport = await signSoap(report.appointment_id);
+      if (signedReport.status !== 'signed') throw new Error('Unconfirmed signature');
+      renderSoap(editor, trigger, signedReport, addenda);
+    } catch {
+      status.textContent = 'Signature unconfirmed. Reopen the report to check its status.';
+    } finally { lock(false); }
+  };
+}
+
 const calendar = document.querySelector<HTMLElement>('#calendar')!;
 const agenda = document.querySelector<HTMLElement>('#agenda')!;
 const feedback = document.querySelector<HTMLElement>('#feedback')!;
@@ -159,21 +247,33 @@ actions.addEventListener('click', async (event) => {
   const summaryButton = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-summary]');
   const soapButton = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-soap]');
   const viewSoap = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-view-soap]');
-  if (viewSoap) {
-    const editor = document.querySelector<HTMLElement>('#soap-editor'); if (!editor) return;
-    try { const result = await getDoctorSoap(viewSoap.dataset.viewSoap!); const r = result.report; editor.hidden = false; editor.replaceChildren(); editor.append(document.createTextNode(`${r.status === 'signed' ? 'Signed' : 'Draft'} SOAP report${r.signed_at ? ` · ${new Date(r.signed_at).toLocaleString()}` : ''}`)); for (const [label, value] of [['Subjective', r.subjective], ['Objective', r.objective], ['Assessment', r.assessment], ['Plan', r.plan]] as const) { const p = document.createElement('p'); p.textContent = `${label}: ${value || 'Not documented'}`; editor.append(p); } for (const addendum of result.addenda) { const p = document.createElement('p'); p.textContent = `Addendum (${new Date(addendum.created_at).toLocaleString()}): ${addendum.content}`; editor.append(p); } if (r.status === 'signed') { const button = document.createElement('button'); button.type = 'button'; button.textContent = 'Add addendum'; button.dataset.addendum = r.appointment_id; editor.append(button); } } catch (error) { editor.textContent = error instanceof Error ? error.message : 'Unable to load SOAP report.'; }
+  const trigger = viewSoap ?? soapButton;
+  if (trigger) {
+    const editor = document.querySelector<HTMLElement>('#soap-editor');
+    const id = trigger.dataset.viewSoap ?? trigger.dataset.soap;
+    if (!editor || !id || trigger.disabled) return;
+    if (editor.dataset.dirty === 'true') {
+      editor.querySelector('textarea')?.focus();
+      return;
+    }
+    trigger.disabled = true;
+    editor.hidden = false;
+    editor.textContent = viewSoap ? 'Loading SOAP report…' : 'Generating SOAP draft…';
+    try {
+      const result = viewSoap ? await getDoctorSoap(id) : await generateSoapDraft(id);
+      if (!editor.isConnected) return;
+      delete trigger.dataset.soap;
+      trigger.dataset.viewSoap = id;
+      renderSoap(editor, trigger, result.report,
+        'addenda' in result ? result.addenda : [],
+        'ai_narrative' in result ? result.ai_narrative : undefined);
+    } catch (error) {
+      editor.textContent = error instanceof Error ? error.message : 'Unable to open SOAP report.';
+    } finally {
+      trigger.disabled = false;
+    }
     return;
   }
-  if (soapButton) {
-    const editor = document.querySelector<HTMLElement>('#soap-editor'); if (!editor || soapButton.disabled) return;
-    soapButton.disabled = true; editor.hidden = false; editor.textContent = 'Generating SOAP draft…';
-    try { const result = await generateSoapDraft(soapButton.dataset.soap!); const r = result.report; editor.innerHTML = `<p><strong>AI SOAP draft — review before signing</strong></p><label>Subjective<textarea data-field="subjective">${r.subjective}</textarea></label><label>Objective<textarea data-field="objective">${r.objective}</textarea></label><label>Assessment<textarea data-field="assessment">${r.assessment}</textarea></label><label>Plan<textarea data-field="plan">${r.plan}</textarea></label><button type="button" data-save-soap="${r.appointment_id}">Save draft</button><button type="button" data-sign-soap="${r.appointment_id}">Review and sign</button>${result.ai_narrative ? `<p>${result.ai_narrative}</p>` : '<p>AI narrative unavailable.</p>'}`; } catch (error) { editor.textContent = error instanceof Error ? error.message : 'Unable to generate SOAP draft.'; } finally { soapButton.disabled = false; }
-    return;
-  }
-  const saveSoap = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-save-soap]');
-  if (saveSoap) { const editor = document.querySelector<HTMLElement>('#soap-editor'); if (!editor) return; const data = Object.fromEntries([...editor.querySelectorAll<HTMLTextAreaElement>('[data-field]')].map((field) => [field.dataset.field!, field.value])); saveSoap.disabled = true; try { await updateSoap(saveSoap.dataset.saveSoap!, data); editor.insertAdjacentHTML('afterbegin', '<p>Draft saved.</p>'); } finally { saveSoap.disabled = false; } return; }
-  const signSoapButton = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-sign-soap]');
-  if (signSoapButton) { if (!window.confirm('Sign this SOAP report? Signed reports cannot be edited.')) return; signSoapButton.disabled = true; try { await signSoap(signSoapButton.dataset.signSoap!); signSoapButton.remove(); } finally { signSoapButton.disabled = false; } return; }
   const addendumButton = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-addendum]');
   if (addendumButton) { const content = window.prompt('Addendum correction:')?.trim(); if (!content) return; addendumButton.disabled = true; try { await addSoapAddendum(addendumButton.dataset.addendum!, content); addendumButton.insertAdjacentText('afterend', ' Addendum saved.'); } finally { addendumButton.disabled = false; } }
   if (summaryButton) {
