@@ -1,8 +1,86 @@
 ---
 import WorkspaceLayout from "../layouts/WorkspaceLayout.astro";
+const actions = [
+  ["Appointments", "appointments", "M4 5h16v16H4z M8 3v4m8-4v4M4 10h16m-8 3v5m-2.5-2.5h5"],
+  ["Manage availability", "availability", "M12 2a10 10 0 1 0 .01 0M12 6v6l4 2"],
+  ["Patient records", "patient-records", "M3 5h7l2 3h9v12H3z"],
+  ["Patient history AI", "ai-chat", "M10 4Q10 13 2 13Q10 13 10 22Q10 13 18 13Q10 13 10 4M19 2v6m-3-3h6"]
+];
 ---
-<WorkspaceLayout title="Doctor overview" role="doctor"><section class="doctor-dashboard"><div class="page-heading"><div><span class="eyebrow">CLINICAL WORKSPACE</span><h2>Good to see you.</h2><p class="muted">Review your schedule and patient care tasks.</p></div><a class="button" href="/doctor/appointments">Open calendar</a></div><div id="doctor-stats" class="record-stats"><div><b>—</b><small>Upcoming visits</small></div><div><b>—</b><small>Completed visits</small></div><div><b>—</b><small>Pending actions</small></div></div><section class="dashboard-panels"><article class="glass-panel"><h3>Upcoming appointments</h3><div id="doctor-appointments" class="record-list">Loading schedule…</div></article><article class="glass-panel"><h3>Clinical actions</h3><div class="action-links"><a href="/doctor/patient-records">♧ <span>Patient records</span><b>→</b></a><a href="/doctor/availability">◷ <span>Manage availability</span><b>→</b></a><a href="/doctor/ai-chat">✦ <span>Patient history AI</span><b>→</b></a></div></article></section></section></WorkspaceLayout>
+<WorkspaceLayout title="Doctor overview" role="doctor">
+  <section class="rounds">
+    <header><time id="round-date"></time><a href="/doctor/appointments">Open calendar</a></header>
+    <section class="next">
+      <div class="details">
+        <div class="label" id="round-label">Next appointment</div>
+        <h2 id="round-name">Loading schedule…</h2>
+        <p id="round-time" aria-live="polite"></p>
+        <div class="links">
+          <a href="/doctor/appointments">View appointments</a>
+          <a id="round-record" hidden>Patient records</a>
+        </div>
+      </div>
+      <div class="art">
+        <canvas id="round-heart" tabindex="0" aria-label="Decorative beating heart. Drag or use arrow keys to rotate."></canvas>
+        <button id="round-motion" type="button" hidden>Pause heartbeat</button>
+      </div>
+    </section>
+    <div class="columns">
+      <section class="panel">
+        <header><h2>Upcoming visits</h2><a href="/doctor/appointments">View all →</a></header>
+        <div id="round-list">Loading visits…</div>
+      </section>
+      <section class="panel">
+        <header><h2>Quick actions</h2></header>
+        {actions.map(([label, route, path]) => (
+          <a class="shortcut" href={'/doctor/'+route}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d={path}/></svg>
+            {label}<span>›</span>
+          </a>
+        ))}
+      </section>
+    </div>
+    <div id="round-totals"></div>
+  </section>
+</WorkspaceLayout>
 <script>
- import { listAppointments } from "../lib/appointments"; const list=document.querySelector<HTMLElement>('#doctor-appointments'); const stats=document.querySelectorAll<HTMLElement>('#doctor-stats b'); try { const data=await listAppointments('?page_size=50'); const upcoming=data.items.filter(a=>['requested','confirmed','in_progress'].includes(a.status)).sort((a,b)=>Date.parse(a.start_at)-Date.parse(b.start_at)); const completed=data.items.filter(a=>a.status==='completed'); if(stats[0])stats[0].textContent=String(upcoming.length);if(stats[1])stats[1].textContent=String(completed.length);if(stats[2])stats[2].textContent=String(data.items.filter(a=>a.status==='requested').length); if(list)list.innerHTML=upcoming.slice(0,6).map(a=>{const date=new Date(a.start_at);return `<div class="record-card appointment-row"><div><b>${date.toLocaleDateString([], {month:'short',day:'numeric',year:'numeric'})}</b><strong>${date.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}</strong></div><span class="status-pill">${a.status}</span><small>${a.consultation_type}</small><a href="/doctor/appointments?appointment_id=${a.id}">Open details →</a></div>`;}).join('')||'<p class="muted">No upcoming appointments.</p>'; } catch { if(list)list.textContent='Schedule unavailable.'; }
+  import "../scripts/doctor-dashboard";
 </script>
-<style>:global(.appointment-row){display:grid;grid-template-columns:1.2fr auto auto auto;align-items:center;gap:14px;padding:14px;border:1px solid #ffffff12;border-radius:12px;background:#161a21}:global(.appointment-row div){display:grid;gap:3px}:global(.appointment-row strong){font-size:.9rem;color:#dce7f5}:global(.appointment-row small){color:#94a4b9;font-size:.75rem}:global(.appointment-row a){color:#6ca9ff;font-size:.75rem}:global(.status-pill){padding:5px 8px;border-radius:999px;background:#123b38;color:#66e0ce;font-size:.7rem}@media(max-width:650px){:global(.appointment-row){grid-template-columns:1fr auto}.appointment-row a{grid-column:1/-1}}</style>
+<style>
+  .rounds{--mint:#74f4d7;--line:#ffffff17;color:#eff6fb;display:grid;gap:20px;min-width:0}
+  .rounds header,.links,.shortcut{display:flex;align-items:center;gap:14px}
+  .rounds header{justify-content:space-between;flex-wrap:wrap}
+  .rounds header a,.rounds time,#round-totals{font-size:.9rem;color:#b8c8d5}
+  .rounds header a,.label{color:var(--mint)}
+  .rounds a{text-decoration:none}
+  .rounds a:hover{text-decoration:underline}
+  .next,.panel{border:1px solid var(--line);border-radius:22px;overflow:hidden}
+  .next{display:grid;grid-template-columns:1.35fr 1fr;align-items:center;background:radial-gradient(ellipse at 78% 50%,#10635888,transparent 44%),linear-gradient(112deg,#102b30,#08171d 75%);border-color:#56c8ae52}
+  .details{padding:clamp(20px,3vw,40px);overflow-wrap:anywhere}
+  .label{font-weight:700;font-size:.78rem;text-transform:uppercase;letter-spacing:.12em}
+  .rounds h2{font-size:1.28rem;letter-spacing:-.025em;margin:0;color:#f4ffff}
+  .details h2{font-size:clamp(1.8rem,3vw,3.2rem);line-height:1.12;margin:17px 0 10px}
+  .details p{color:#cce4e3;margin:0 0 22px;line-height:1.6}
+  .links{flex-wrap:wrap;gap:10px}
+  .links a{padding:12px 16px;font-size:.9rem;font-weight:650;color:white;border:1px solid #ffffff44;border-radius:11px}
+  .links a:first-child{color:#052522;background:var(--mint);border-color:transparent}
+  .art{height:285px;position:relative;min-width:0;background:repeating-linear-gradient(0deg,transparent 0 27px,#92ffed06 27px 28px)}
+  .art canvas{width:100%;height:100%;display:block;cursor:grab;touch-action:pan-y}
+  .art canvas:active{cursor:grabbing}
+  .art button{position:absolute;bottom:10px;right:12px;color:#d4f9f4;background:#082025e6;border-radius:20px;padding:6px 12px;border:1px solid #ffffff33;font-size:.72rem;cursor:pointer}
+  .rounds [hidden]{display:none!important}
+  .columns{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(265px,1fr);gap:20px;align-items:start}
+  .panel{background:#141a22;padding:0 22px 6px}
+  .panel header{min-height:66px}
+  .shortcut,.rounds :global(.round-row){color:#ebf3fc;min-height:67px;border-top:1px solid var(--line);font-size:.95rem}
+  .shortcut span{margin-left:auto;color:#a5b9c5;font-size:1.5rem}
+  .shortcut svg{width:23px;fill:none;stroke:var(--mint);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+  .rounds :global(.round-row){text-decoration:none;display:grid;align-items:center;gap:12px;grid-template-columns:1fr 1.25fr auto;padding:10px 0}
+  .rounds :global(.round-row strong){overflow-wrap:anywhere}
+  .rounds :global(.round-row small){display:block;color:#aec1ce;margin-top:4px}
+  .rounds :global(.round-row em){background:#183e39;color:var(--mint);border-radius:20px;padding:5px 10px;font:600 .76rem system-ui}
+  .rounds :global(.requested em){background:#272f52;color:#c6cfff}
+  #round-list{padding-bottom:14px;color:#bbcad7}
+  @media(max-width:850px){.columns{grid-template-columns:1fr}.next{grid-template-columns:1.3fr 1fr}}
+  @media(max-width:620px){.next{grid-template-columns:1fr}.art{height:185px;grid-row:1}.details{padding-top:6px}.panel{padding-inline:14px}.rounds :global(.round-row){grid-template-columns:1fr 1fr}.rounds :global(.round-row em){grid-column:2;justify-self:start}.links a{font-size:.8rem;padding:10px}}
+</style>
