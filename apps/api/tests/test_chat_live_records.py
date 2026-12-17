@@ -26,3 +26,19 @@ def test_empty_and_denied_records_never_call_provider():
     with pytest.raises(PermissionError):
         grounded_stream(None, "test", llm, "summary", "p", lambda _: False, bool, records=[])
     llm.stream.assert_not_called()
+
+
+def test_follow_up_preserves_dialogue_separately_from_evidence():
+    llm = Mock()
+    row = RetrievedSource("Synthetic note", 1, "1", "soap_report", "Signed SOAP")
+    grounded_stream(
+        None, "test", llm, "Explain that", "p", bool, bool,
+        records=[row], previous=("What changed?", "Previous response"),
+    )
+    messages = llm.stream.call_args.args[0]
+    assert messages[1:3] == [
+        {"role": "user", "content": "What changed?"},
+        {"role": "assistant", "content": "Previous response"},
+    ]
+    assert "Previous response" not in messages[-1]["content"]
+    assert "[1] Synthetic note" in messages[-1]["content"]
