@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.core.permissions import require_verified_doctor
 from app.db.session import get_session
 from app.models import Appointment, ConsultationHistory, MedicalHistoryItem, PatientDocument, User
+from app.services.clinical_access import clinical_appointments
 from app.services.groq_client import GroqClient, LLMProviderError
 from app.services.qdrant_indexing import search_patient
 
@@ -48,7 +49,7 @@ def pre_visit_summary(
 ):
     appointment = session.scalar(
         select(Appointment).where(
-            Appointment.id == appointment_id, Appointment.doctor_id == user.id
+            Appointment.id == appointment_id, clinical_appointments(user.id)
         )
     )
     if appointment is None:

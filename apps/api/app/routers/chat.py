@@ -13,7 +13,7 @@ from app.db.session import get_session
 from app.models import Appointment, Conversation, ConversationMessage, User
 from app.routers.auth import get_current_user
 from app.services.chat_records import current_records
-from app.services.clinical_access import require_patient_link
+from app.services.clinical_access import clinical_appointments, require_patient_link
 from app.services.groq_client import GroqClient, LLMProviderError
 from app.services.rag import grounded_stream
 from app.services.text_embeddings import EmbeddingUnavailable
@@ -69,7 +69,7 @@ def list_conversations(
     query = select(Conversation).where(Conversation.user_id == user.id)
     role = getattr(user.role, "value", user.role)
     if role == "doctor":
-        linked = select(Appointment.patient_id).where(Appointment.doctor_id == user.id)
+        linked = select(Appointment.patient_id).where(clinical_appointments(user.id))
         query = query.where(Conversation.patient_id.in_(linked))
     elif role == "patient":
         query = query.where(Conversation.patient_id == user.id)

@@ -23,6 +23,7 @@ from app.schemas.doctor_profiles import (
     PublicDoctorDirectory,
     PublicDoctorProfile,
 )
+from app.services.clinical_access import clinical_appointments
 
 router = APIRouter(prefix="/doctors", tags=["Doctor profiles"])
 
@@ -36,7 +37,7 @@ def list_linked_patients(
     query = (
         select(PatientProfile.user_id, PatientProfile.full_name, func.max(Appointment.start_at))
         .join(Appointment, Appointment.patient_id == PatientProfile.user_id)
-        .where(Appointment.doctor_id == doctor.id)
+        .where(clinical_appointments(doctor.id))
         .group_by(PatientProfile.user_id, PatientProfile.full_name)
         .order_by(PatientProfile.full_name)
     )
@@ -46,7 +47,7 @@ def list_linked_patients(
     for row in session.execute(query).all():
         latest = session.scalar(
             select(Appointment)
-            .where(Appointment.doctor_id == doctor.id, Appointment.patient_id == row[0])
+            .where(clinical_appointments(doctor.id), Appointment.patient_id == row[0])
             .order_by(Appointment.start_at.desc())
             .limit(1)
         )
