@@ -17,3 +17,8 @@
 .ai-page.reference-chat .chat-message.assistant {background:transparent;border:none;box-shadow:none}
 .ai-page.reference-chat .chat-message.assistant .chat-message-body {background:#13252d;border:1px solid #23434a;color:#ebf9ff}
 .ai-page.reference-chat .prompt-grid button:hover {border-color:#55f1d6;background:#102b32}
+
+.ai-page.reference-chat .chat-welcome { width:100%; text-align:center }
+.ai-page.reference-chat .welcome-title { display:flex; flex-direction:column; align-items:center; text-align:center }
+.ai-page.reference-chat .welcome-title h2 { margin:0; text-wrap:balance }
+.ai-page.reference-chat .chat-message-body { line-height:1.6; overflow-wrap:anywhere }

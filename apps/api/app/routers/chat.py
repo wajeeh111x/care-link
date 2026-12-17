@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.session import get_session
-from app.models import Conversation, ConversationMessage, User
+from app.models import Appointment, Conversation, ConversationMessage, User
 from app.routers.auth import get_current_user
 from app.services.chat_records import current_records
 from app.services.clinical_access import require_patient_link
@@ -66,11 +66,16 @@ def list_conversations(
     user: Annotated[User, Depends(get_current_user)],
     session: Annotated[Session, Depends(get_session)],
 ):
-    return session.scalars(
-        select(Conversation)
-        .where(Conversation.user_id == user.id)
-        .order_by(Conversation.updated_at.desc())
-    ).all()
+    query = select(Conversation).where(Conversation.user_id == user.id)
+    role = getattr(user.role, "value", user.role)
+    if role == "doctor":
+        linked = select(Appointment.patient_id).where(Appointment.doctor_id == user.id)
+        query = query.where(Conversation.patient_id.in_(linked))
+    elif role == "patient":
+        query = query.where(Conversation.patient_id == user.id)
+    else:
+        raise HTTPException(403, "Patient context is required")
+    return session.scalars(query.order_by(Conversation.updated_at.desc())).all()
 
 
 @router.get("/conversations/{conversation_id}/messages")
@@ -125,8 +130,17 @@ def ask(
         )
     )
     greeting = r"(?:hi|hello|hey|good morning|good afternoon|good evening)[!. ]*"
-    if re.fullmatch(greeting, data.question.strip(), re.I):
-        message = "Hello. I can help you review authorized medical records."
+    # Avoid retrieving clinical evidence for explicit cross-patient requests.
+    # The access checks above run independently of this conversational shortcut.
+    outside_scope = re.search(
+        r"\b(?:another|other|all|every)\s+patients?\b", data.question, re.I
+    )
+    if outside_scope or re.fullmatch(greeting, data.question.strip(), re.I):
+        message = (
+            "I can only discuss records for the patient selected in this chat."
+            if outside_scope
+            else "Hello. I can help you review authorized medical records."
+        )
         session.add(
             ConversationMessage(
                 conversation_id=conversation.id,
