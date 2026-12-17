@@ -5,7 +5,8 @@ import WorkspaceLayout from "../../layouts/WorkspaceLayout.astro";
   <div class="page-heading"><div><a href="#signed-soap">Jump to signed SOAP reports ↓</a><p class="muted">A private, chronological view of your documented care.</p></div><a class="button" href="/patient/comprehensive-report">View complete report</a></div>
   <div class="record-stats"><div><b id="record-count">—</b><small>Active records</small></div><div><b id="consultation-count">—</b><small>Consultations</small></div><div><b id="document-count">—</b><small>Documents</small></div></div>
   <p id="records-status" role="status" aria-live="polite" class="status-panel">Restoring your secure session…</p>
-  <a class="button secondary" href="/api/v1/patients/me/comprehensive-report.pdf">Download comprehensive PDF report</a>
+  <button type="button" class="button secondary" id="download-report">Download comprehensive PDF report</button>
+  <p id="pdf-status" role="status"></p>
   <div class="records-grid">
     <section class="glass-panel records-panel">
       <h2>Health history</h2>
@@ -29,18 +30,33 @@ import WorkspaceLayout from "../../layouts/WorkspaceLayout.astro";
         <button type="submit">Upload document</button>
       </form>
       <div id="document-list" class="record-list" aria-live="polite"><div class="skeleton"></div></div>
-      <h2 class="timeline-heading">Health timeline</h2>
+    </section>
+    <section class="glass-panel records-panel">
+      <h2>Health timeline</h2>
       <div id="timeline-list" class="record-list" aria-live="polite"><div class="skeleton"></div></div>
-      <h2 class="timeline-heading">Consultation history</h2>
+    </section>
+    <section class="glass-panel records-panel">
+      <h2>Consultation history</h2>
       <div id="consultation-list" class="record-list" aria-live="polite"><div class="skeleton"></div></div>
-      <h2 id="signed-soap" class="timeline-heading">Signed SOAP reports</h2>
+    </section>
+    <section class="glass-panel records-panel signed-panel">
+      <h2 id="signed-soap">Signed SOAP reports</h2>
       <div id="soap-list" class="record-list" aria-live="polite"><div class="skeleton"></div></div>
     </section>
   </div>
 </WorkspaceLayout>
 <script>
   import "../../scripts/patient-records";
+  import { bindPatientReportDownload } from "../../lib/report-download";
+  bindPatientReportDownload();
 </script>
 <style>
-  .records-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.2rem;margin-top:1.3rem}.records-panel{min-width:0}.records-panel h2{font-size:1.4rem;margin:.2rem 0 1rem}.records-form{display:grid;gap:.5rem;padding:1rem;background:#081323aa;border:1px solid #ffffff12;border-radius:14px}.records-form button{justify-self:start;margin:.4rem 0}.records-form [hidden]{display:none}.records-row,#allergy-fields,#medication-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem}.record-list{display:grid;gap:.65rem;margin-top:1rem}.record-card{padding:1rem;border:1px solid #ffffff16;background:#ffffff04;border-radius:12px}.record-card h3{font-size:1rem;margin:0 0 .4rem}.record-card p{font-size:.82rem;margin:.35rem 0}.record-actions{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.6rem}.record-actions button{padding:.45rem .7rem;font-size:.75rem}.timeline-heading{margin-top:2rem!important;padding-top:1.2rem;border-top:1px solid #ffffff15}.empty-state{padding:1rem;border:1px dashed #ffffff24;border-radius:12px;color:#9cb0c5;font-size:.85rem}.record-meta{font-size:.72rem;color:#94adc5}.record-card button.secondary{padding:.45rem .7rem;font-size:.75rem}@media(max-width:850px){.records-grid{grid-template-columns:1fr}}@media(max-width:520px){.records-row,#allergy-fields,#medication-fields{grid-template-columns:1fr}}
+  .records-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.2rem;margin-top:1.3rem}.records-panel{min-width:0;align-self:start;padding:clamp(14px,2vw,24px)}
+  .signed-panel{grid-column:1/-1}
+  #signed-soap{scroll-margin-top:100px}
+  #soap-list :global(.record-card){padding:1.25rem;line-height:1.65;overflow-wrap:anywhere}
+  #soap-list :global(p){white-space:pre-wrap;max-width:85ch;margin:.8rem 0}
+  #pdf-status:empty{display:none}
+  #download-report{margin-block:12px}
+  .records-panel h2{font-size:1.4rem;margin:.2rem 0 1rem}.records-form{display:grid;gap:.5rem;padding:1rem;background:#081323aa;border:1px solid #ffffff12;border-radius:14px}.records-form button{justify-self:start;margin:.4rem 0}.records-form [hidden]{display:none}.records-row,#allergy-fields,#medication-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem}.record-list{display:grid;gap:.65rem;margin-top:1rem}.record-card{padding:1rem;border:1px solid #ffffff16;background:#ffffff04;border-radius:12px}.record-card h3{font-size:1rem;margin:0 0 .4rem}.record-card p{font-size:.82rem;margin:.35rem 0}.record-actions{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.6rem}.record-actions button{padding:.45rem .7rem;font-size:.75rem}.timeline-heading{margin-top:2rem!important;padding-top:1.2rem;border-top:1px solid #ffffff15}.empty-state{padding:1rem;border:1px dashed #ffffff24;border-radius:12px;color:#9cb0c5;font-size:.85rem}.record-meta{font-size:.72rem;color:#94adc5}.record-card button.secondary{padding:.45rem .7rem;font-size:.75rem}@media(max-width:850px){.records-grid{grid-template-columns:1fr}}@media(max-width:520px){.records-row,#allergy-fields,#medication-fields{grid-template-columns:1fr}}
 </style>
