@@ -62,8 +62,12 @@ def grounded_stream(
         )[:limit]
     if not sources:
         return iter(["Insufficient information in the authorized medical records."]), []
+    # Rank before selection, then number the same set consistently across turns.
+    if records is not None:
+        order = {"soap_addendum": 0, "soap_report": 1, "document": 2}
+        sources.sort(key=lambda s: (order.get(s.source_type, 3), s.source_type, s.source_id))
     context = "\n\n".join(
-        f"[{i + 1}] {source.text}" for i, source in enumerate(sources)
+        f"[{i + 1}] {source.source_type}: {source.text}" for i, source in enumerate(sources)
     )
     messages = [
         {
@@ -76,6 +80,10 @@ def grounded_stream(
                 "follow-ups, never as clinical evidence. For 'explain the previous answer', "
                 "simplify your last reply using current records. Correct unsupported claims. "
                 "Distinguish planned from booked visits. Do not infer allergens or severity. "
+                "Even in simple language, report only documented past reactions. "
+                "A past severity label does not establish future risk. Never reassure "
+                "that a reaction is safe or not life-threatening. Do not invent symptoms, "
+                "triggers or examples. If relevant, say future severity is unknown. "
                 "When asked about an addendum, distinguish its contents from older records. "
                 "Flag contradictions between notes. Cite each claim using only current "
                 "source numbers like [1]. Never invent line numbers or copy old citations."
