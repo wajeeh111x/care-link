@@ -110,6 +110,13 @@ def ask(
     if conversation is None:
         raise HTTPException(404, "Conversation not found")
     _patient_id(user, conversation.patient_id, session)
+    # Read the previous pair before staging this question, after both access checks.
+    recent = session.scalars(
+        select(ConversationMessage)
+        .where(ConversationMessage.conversation_id == conversation.id)
+        .order_by(ConversationMessage.created_at.desc())
+        .limit(2)
+    ).all()
     if conversation.title == "Medical history chat":
         conversation.title = data.question.strip()[:80] or conversation.title
     session.add(
@@ -132,6 +139,16 @@ def ask(
         return StreamingResponse(iter([message]), media_type="text/plain")
     qdrant = getattr(request.app.state, "qdrant_client", None)
     settings = request.app.state.settings
+    records = current_records(session, conversation.patient_id, data.question)
+    previous = None
+    if len(recent) == 2 and recent[0].role == "assistant" and recent[1].role == "user":
+        answer, question = recent
+        active = {(row.source_type, row.source_id) for row in records}
+        if answer.citations and all(
+            (ref.get("source_type"), ref.get("source_id")) in active
+            for ref in answer.citations
+        ):
+            previous = (question.content[:1000], answer.content[:4000])
     try:
         stream, sources = grounded_stream(
             qdrant,
@@ -141,7 +158,8 @@ def ask(
             str(conversation.patient_id),
             lambda patient: patient == str(conversation.patient_id),
             lambda payload: payload.get("patient_id") == str(conversation.patient_id),
-            records=current_records(session, conversation.patient_id, data.question),
+            records=records,
+            previous=previous,
         )
     except EmbeddingUnavailable as exc:
         raise HTTPException(503, "Record search is temporarily unavailable") from exc
@@ -163,13 +181,15 @@ def ask(
 
     def persist_stream():
         parts: list[str] = []
+        complete = False
         try:
             for chunk in stream:
                 parts.append(chunk)
                 yield chunk
+            complete = True
         finally:
             answer = "".join(parts).strip()
-            if answer:
+            if complete and answer:
                 session.add(
                     ConversationMessage(
                         conversation_id=conversation.id,
