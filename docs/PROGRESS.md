@@ -2,6 +2,23 @@
 
 Last updated: 2026-12-10 (Asia/Karachi).
 
+## Specialty discovery — implementation checkpoint (December 18, 2026)
+
+Added a centralized 16-category specialty catalog with deterministic aliases,
+verified-doctor counts and the public `GET /api/v1/specialties` endpoint. Doctor
+directory search now supports category slugs, alias-aware filtering, city/name/
+specialization search, sorting and URL-compatible pagination while retaining the
+existing verified-only visibility rules. Patient discovery now opens with
+specialty cards and shareable `?specialty=` results, with loading/error/empty
+states and responsive doctor cards. Doctor registration accepts standardized
+specialties plus a validated Other description; admin verification can filter by
+specialty. Existing profile, booking and authentication flows were preserved.
+
+Verification: specialty unit tests 2 passed; Ruff, Astro check, ESLint, frontend
+tests (34) and production build passed. Database-backed discovery/registration
+tests were attempted but blocked by local Neon test-host DNS resolution; rerun
+them when `carelink_test` connectivity is available. No migration was required.
+
 ## Current status — Day 05/06 records implemented; durable storage gate open
 
 Structured history, private document APIs and the patient records frontend are

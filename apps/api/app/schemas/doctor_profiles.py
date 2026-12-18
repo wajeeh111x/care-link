@@ -38,6 +38,8 @@ class DoctorProfileResponse(BaseModel):
     user_id: UUID
     full_name: str
     specialization: str | None
+    specialty_slug: str | None = None
+    specialty_name: str | None = None
     gender: str | None
     qualifications: str | None
     license_no: str
@@ -58,6 +60,8 @@ class PublicDoctorProfile(BaseModel):
     user_id: UUID
     full_name: str
     specialization: str | None
+    specialty_slug: str | None = None
+    specialty_name: str | None = None
     gender: str | None
     qualifications: str | None
     experience_years: int

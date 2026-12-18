@@ -181,6 +181,17 @@ import MedicalScene from "../components/MedicalScene.astro";
               </div>
 
               <div class="full">
+                <label for="specialization">Medical specialty *</label>
+                <select id="specialization" required>
+                  <option value="">Select specialty</option>
+                  <option value="Cardiology">Cardiology</option><option value="Dermatology">Dermatology</option><option value="Neurology">Neurology</option><option value="Orthopedics">Orthopedics</option><option value="Ophthalmology">Ophthalmology</option><option value="Dentistry">Dentistry</option><option value="Pediatrics">Pediatrics</option><option value="Gynecology">Gynecology</option><option value="Pulmonology">Pulmonology</option><option value="General Physician">General Physician</option><option value="ENT">ENT</option><option value="Endocrinology">Endocrinology</option><option value="Psychiatry">Psychiatry</option><option value="Radiology">Radiology</option><option value="Nephrology">Nephrology</option><option value="Other">Other</option>
+                </select>
+              </div>
+              <div class="full" id="specialization-description-wrap" hidden>
+                <label for="specialization-description">Describe your specialty</label>
+                <input id="specialization-description" maxlength="160" placeholder="e.g. Sleep medicine" />
+              </div>
+              <div class="full">
                 <label for="qualifications">Qualifications</label>
                 <input id="qualifications"
                   maxlength="2000"
@@ -301,6 +312,14 @@ import MedicalScene from "../components/MedicalScene.astro";
         });
       });
 
+      const specialization = document.querySelector<HTMLSelectElement>("#specialization")!;
+      const specializationDescription = document.querySelector<HTMLInputElement>("#specialization-description")!;
+      const specializationWrap = document.querySelector<HTMLElement>("#specialization-description-wrap")!;
+      specialization.addEventListener("change", () => {
+        specializationWrap.hidden = specialization.value !== "Other";
+        specializationDescription.required = specialization.value === "Other";
+      });
+
       toggle.addEventListener("click", () => {
         const visible = password.type === "password";
         password.type = visible ? "text" : "password";
@@ -345,6 +364,8 @@ import MedicalScene from "../components/MedicalScene.astro";
 
         if (role === "patient") {
           Object.assign(profile, {
+            specialization: value("specialization"),
+            specialization_description: value("specialization-description") || null,
             dob: value("dob") || null,
             phone: value("phone") || null,
             blood_group: value("blood-group") || null,

@@ -4,6 +4,7 @@ export function profilePayload(form: FormData): Record<string, unknown> {
   for (const field of ['specialization', 'qualifications', 'city', 'gender', 'clinic', 'bio']) {
     payload[field] = String(form.get(field) ?? '').trim() || null;
   }
+  if (payload.specialization === 'Other') payload.specialization = String(form.get('specialization_custom') ?? '').trim() || 'Other';
   const experience = String(form.get('experience_years') ?? '').trim();
   if (experience) payload.experience_years = Number(experience);
   const fee = String(form.get('fee') ?? '').trim();

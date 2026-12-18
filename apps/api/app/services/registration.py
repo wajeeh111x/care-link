@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.core.passwords import hash_password
 from app.models import DoctorProfile, PatientProfile, User, UserRole, VerificationStatus
 from app.schemas.registration import RegistrationRequest, RegistrationResponse
+from app.services.specialties import specialty_for
 
 
 class DuplicateEmailError(Exception):
@@ -18,9 +19,14 @@ def register_user(session: Session, data: RegistrationRequest) -> RegistrationRe
     if data.role == "patient":
         user.patient_profile = PatientProfile(**data.profile.model_dump())
     else:
-        user.doctor_profile = DoctorProfile(
-            **data.profile.model_dump(), status=VerificationStatus.PENDING
-        )
+        profile_data = data.profile.model_dump(exclude={"specialization_description"})
+        if data.profile.specialization == "Other" and data.profile.specialization_description:
+            profile_data["specialization"] = data.profile.specialization_description
+        elif data.profile.specialization:
+            profile_data["specialization"] = specialty_for(
+                data.profile.specialization
+            ).specialization
+        user.doctor_profile = DoctorProfile(**profile_data, status=VerificationStatus.PENDING)
     try:
         with session.begin():
             session.add(user)

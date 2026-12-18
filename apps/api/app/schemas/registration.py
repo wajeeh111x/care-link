@@ -7,6 +7,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, SecretStr, field_validator
 
+from app.services.specialties import is_known
+
 
 class ProfileInput(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, hide_input_in_errors=True)
@@ -31,6 +33,16 @@ class PatientRegistrationProfile(ProfileInput):
 
 
 class DoctorRegistrationProfile(ProfileInput):
+    specialization: str | None = Field(default=None, min_length=1, max_length=160)
+    specialization_description: str | None = Field(default=None, min_length=2, max_length=160)
+
+    @field_validator("specialization")
+    @classmethod
+    def valid_specialization(cls, value: str | None) -> str | None:
+        if value is not None and not is_known(value):
+            raise ValueError("Choose a listed specialty or Other")
+        return value
+
     license_no: str = Field(min_length=1, max_length=120)
     qualifications: str | None = Field(default=None, min_length=1, max_length=2000)
     experience_years: int = Field(default=0, ge=0, le=100, strict=True)

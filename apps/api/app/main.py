@@ -28,6 +28,7 @@ from app.routers.registration import router as registration_router
 from app.routers.reports import router as reports_router
 from app.routers.reviews import router as reviews_router
 from app.routers.soap import router as soap_router
+from app.routers.specialties import router as specialties_router
 from app.routers.vector_health import router as vector_router
 from app.services.indexing_jobs import process_pending_jobs, process_qdrant_job
 from app.services.vector_store import build_qdrant_client
@@ -114,6 +115,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         availability_router,
         appointments_router,
         doctors_router,
+        specialties_router,
         admin_doctors_router,
         patient_records_router,
         chat_router,

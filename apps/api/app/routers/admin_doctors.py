@@ -20,6 +20,7 @@ from app.schemas.admin_doctors import (
     VerificationDecisionResponse,
 )
 from app.schemas.doctor_profiles import DoctorProfileResponse
+from app.services.specialties import aliases_for, specialty_for
 
 router = APIRouter(prefix="/admin/doctors", tags=["Admin doctor verification"])
 
@@ -39,6 +40,7 @@ def list_doctors(
     admin: Annotated[User, Depends(require_admin)],
     session: Annotated[Session, Depends(get_session)],
     status: Annotated[VerificationStatus | None, Query()] = None,
+    specialty: Annotated[str | None, Query(min_length=1, max_length=80)] = None,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
 ) -> DoctorListResponse:
@@ -47,9 +49,19 @@ def list_doctors(
     if status is not None:
         statement = statement.where(DoctorProfile.status == status)
         count = count.where(DoctorProfile.status == status)
+    if specialty:
+        values = aliases_for(specialty)
+        statement = statement.where(func.lower(DoctorProfile.specialization).in_(values))
+        count = count.where(func.lower(DoctorProfile.specialization).in_(values))
     total = session.scalar(count) or 0
     items = session.scalars(statement.offset((page - 1) * page_size).limit(page_size)).all()
-    return DoctorListResponse(items=items, page=page, page_size=page_size, total=total)
+    payload = []
+    for item in items:
+        value = DoctorProfileResponse.model_validate(item).model_dump()
+        category = specialty_for(item.specialization)
+        value.update(specialty_slug=category.slug, specialty_name=category.name)
+        payload.append(value)
+    return DoctorListResponse(items=payload, page=page, page_size=page_size, total=total)
 
 
 @router.get("/{doctor_id}", response_model=DoctorProfileResponse)
