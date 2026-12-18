@@ -21,6 +21,7 @@ from app.routers.chat import router as chat_router
 from app.routers.doctors import router as doctors_router
 from app.routers.health import router as health_router
 from app.routers.medical_models import router as medical_models_router
+from app.routers.messaging import router as messaging_router
 from app.routers.patient_records import router as patient_records_router
 from app.routers.previsit import router as previsit_router
 from app.routers.readiness import router as readiness_router
@@ -120,6 +121,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         patient_records_router,
         chat_router,
         medical_models_router,
+        messaging_router,
         previsit_router,
         soap_router,
         reports_router,

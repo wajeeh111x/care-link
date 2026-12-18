@@ -1,5 +1,35 @@
 # CareLink progress
 
+## Doctor–patient messaging — implementation checkpoint (December 18, 2026)
+
+Added appointment-authorized direct messaging for verified doctors and their
+linked patients. PostgreSQL-backed conversations and messages support paginated
+history, unread counts, read receipts, client-message idempotency, retry-safe
+sends and persisted timestamps. A bounded Server-Sent Events endpoint provides
+Vercel-compatible message/typing updates; clients reconnect and fall back to
+status polling when a stream closes. Every conversation and message operation
+re-checks the qualifying appointment link, and admin/unassigned access is denied.
+
+Added responsive Astro `/patient/messages` and `/doctor/messages` workspaces with
+conversation lists, connection/typing indicators, compact message bubbles,
+loading/empty/error states and retry controls. Workspace navigation links are
+available for both roles. Migration `p9f0a1b2c345` adds the direct messaging
+tables, indexes and idempotency constraint; it is applied to the configured
+development database, whose current head is `p9f0a1b2c345`.
+
+Verification: focused messaging authorization/idempotency tests **3 passed**,
+Ruff passed, Alembic drift check passed, Astro check, ESLint, frontend tests
+(**34 passed**) and production build passed. Neon DNS/TCP was restored under
+network-approved execution. The full backend suite reached 99% with no reported
+failures before its long-running terminal session closed; a definitive aggregate
+was not recorded, so this is not claimed as a full-suite pass. Authenticated
+browser messaging acceptance remains pending synthetic account access.
+No new environment variables are required; messaging uses the existing JWT
+cookie/API configuration. SSE is bounded to five two-second heartbeats per
+request for serverless limits, then reconnects or falls back to status polling.
+The existing `medical_models` registry was also registered in SQLAlchemy metadata
+so the live Alembic drift check remains clean; no schema change was introduced.
+
 Last updated: 2026-12-10 (Asia/Karachi).
 
 ## Specialty discovery — implementation checkpoint (December 18, 2026)
