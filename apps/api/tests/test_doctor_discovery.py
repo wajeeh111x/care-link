@@ -148,6 +148,18 @@ def test_combined_filters_and_pagination(discovery_client):
     assert len(response.json()["items"]) == 1
 
 
+def test_specialty_counts_match_verified_directory(discovery_client):
+    client, _, _ = discovery_client
+    categories = {
+        item["slug"]: item["verified_doctor_count"]
+        for item in client.get("/api/v1/specialties").json()
+    }
+    assert categories["cardiology"] == 1
+    assert categories["neurology"] == 1
+    assert client.get("/api/v1/doctors", params={"specialty": "cardiology"}).json()["total"] == 1
+    assert client.get("/api/v1/doctors", params={"specialty": "dermatology"}).json()["total"] == 0
+
+
 def test_public_profile_and_unavailable_404(discovery_client):
     client, ids, _ = discovery_client
     response = client.get(f"/api/v1/doctors/{ids[0]}")
