@@ -49,6 +49,20 @@ def route(question: str, previous: str = "") -> str:
         r"کوڈ|कोड|प्रोग्रामिंग|پائتھن|पाइथन"
     ):
         return REFUSE
+    # Technical requests can mention real clinical subjects. Keep ordinary
+    # requests such as "sort my appointments by date" and clinical pathways.
+    if has(
+        r"\b(?:pseudo[ -]?code|binary[ -]+search|data structures?|time complexity|"
+        r"big[ -]?o notation|(?:merge|quick|bubble|insertion|selection|heap)[ -]?sort|"
+        r"(?:sorting|searching|sort|search)[ -]+algorithms?|"
+        r"(?:write|build|implement|create|generate|design|develop|give me|show me)"
+        r".{0,60}\b(?:algorithms?|scripts?|functions?|software|programming|websites?)|"
+        r"algorithms? for (?:sorting|searching)|"
+        r"(?:implement|program) (?:a |an )?(?:sort|search)|"
+        r"(?:sort|search)(?:ing)? (?:ka |ki )?algorithm)\b|"
+        r"सॉर्टिंग एल्गोरिदम|الگورتھم لکھ"
+    ):
+        return REFUSE
     if re.fullmatch(r"(?:hi|hello|hey|salam|good morning|good afternoon|good evening)[!. ]*", q):
         return HELLO
     if has(

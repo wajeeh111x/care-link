@@ -123,3 +123,33 @@ def test_verified_specialty_only():
         url = "/medical-models/availability"
         assert client.get(url + "?modality=skin_photo&task=description").status_code == 422
         assert client.get(url + "?modality=chest_xray&task=classification").status_code == 503
+
+
+@pytest.mark.parametrize(
+    "prompt",
+    [
+        "Write a sorting algorithm for patient records.",
+        "Write an algorithm to sort patient records.",
+        "Explain binary search using a hospital example.",
+        "Patient records ka merge sort batao",
+        "Show pseudocode for managing doctor appointments",
+        "Implement quicksort on patient records",
+        "Give me a Python program to detect diabetes.",
+        "Write a sorting algorithm for patient records without using code.",
+    ],
+)
+def test_technical_task_precedes_medical_keywords(prompt):
+    assert route(prompt) == REFUSE
+    assert route("Explain that", prompt) == REFUSE
+
+
+@pytest.mark.parametrize(
+    "prompt",
+    [
+        "Sort my appointments by date",
+        "Summarize this patient's allergies.",
+        "Show me my latest medical records",
+    ],
+)
+def test_legitimate_record_requests(prompt):
+    assert route(prompt) == "records"
