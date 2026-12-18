@@ -24,7 +24,7 @@ from app.schemas.doctor_profiles import (
     PublicDoctorProfile,
 )
 from app.services.clinical_access import clinical_appointments
-from app.services.specialties import aliases_for, all_aliases, specialty_for
+from app.services.specialties import aliases_for, other_specialty_filter, specialty_for
 
 router = APIRouter(prefix="/doctors", tags=["Doctor profiles"])
 
@@ -107,7 +107,7 @@ def list_public_doctors(
     if specialization:
         values = aliases_for(specialization)
         if specialization.lower() == "other":
-            filters.append(~func.lower(DoctorProfile.specialization).in_(all_aliases()))
+            filters.append(other_specialty_filter(DoctorProfile.specialization))
         else:
             filters.append(func.lower(DoctorProfile.specialization).in_(values))
     if specialty:
@@ -115,7 +115,7 @@ def list_public_doctors(
         if not values:
             return {"items": [], "page": page, "page_size": page_size, "total": 0}
         if specialty.lower() == "other":
-            filters.append(~func.lower(DoctorProfile.specialization).in_(all_aliases()))
+            filters.append(other_specialty_filter(DoctorProfile.specialization))
         else:
             filters.append(func.lower(DoctorProfile.specialization).in_(values))
     if city:

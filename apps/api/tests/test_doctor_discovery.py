@@ -160,6 +160,44 @@ def test_specialty_counts_match_verified_directory(discovery_client):
     assert client.get("/api/v1/doctors", params={"specialty": "dermatology"}).json()["total"] == 0
 
 
+def test_other_specialty_includes_null_blank_and_unrecognized_values(discovery_client):
+    client, _, engine = discovery_client
+    ids = []
+    values = [None, "", "   ", "Sleep medicine"]
+    with Session(engine) as session:
+        for index, specialization in enumerate(values):
+            user_id = uuid4()
+            ids.append(user_id)
+            user = User(
+                id=user_id,
+                email=f"other-{user_id}@example.com",
+                password_hash="synthetic",
+                role=UserRole.DOCTOR,
+                is_active=True,
+            )
+            user.doctor_profile = DoctorProfile(
+                full_name=f"Other Synthetic {index}",
+                specialization=specialization,
+                license_no=f"OTHER-{user_id}",
+                status=VerificationStatus.VERIFIED,
+                consultation_types=["online"],
+            )
+            session.add(user)
+        session.commit()
+    try:
+        categories = {
+            item["slug"]: item["verified_doctor_count"]
+            for item in client.get("/api/v1/specialties").json()
+        }
+        results = client.get("/api/v1/doctors", params={"specialty": "other"}).json()
+        assert categories["other"] == 4
+        assert results["total"] == 4
+    finally:
+        with Session(engine) as session:
+            session.execute(delete(User).where(User.id.in_(ids)))
+            session.commit()
+
+
 def test_public_profile_and_unavailable_404(discovery_client):
     client, ids, _ = discovery_client
     response = client.get(f"/api/v1/doctors/{ids[0]}")

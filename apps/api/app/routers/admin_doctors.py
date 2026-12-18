@@ -20,7 +20,7 @@ from app.schemas.admin_doctors import (
     VerificationDecisionResponse,
 )
 from app.schemas.doctor_profiles import DoctorProfileResponse
-from app.services.specialties import aliases_for, all_aliases, specialty_for
+from app.services.specialties import aliases_for, other_specialty_filter, specialty_for
 
 router = APIRouter(prefix="/admin/doctors", tags=["Admin doctor verification"])
 
@@ -52,7 +52,7 @@ def list_doctors(
     if specialty:
         values = aliases_for(specialty)
         specialty_filter = (
-            ~func.lower(DoctorProfile.specialization).in_(all_aliases())
+            other_specialty_filter(DoctorProfile.specialization)
             if specialty.lower() == "other"
             else func.lower(DoctorProfile.specialization).in_(values)
         )

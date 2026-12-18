@@ -3,6 +3,8 @@
 import re
 from dataclasses import dataclass
 
+from sqlalchemy import func, or_
+
 
 @dataclass(frozen=True)
 class Specialty:
@@ -185,6 +187,12 @@ def aliases_for(value: str) -> tuple[str, ...]:
 
 def all_aliases() -> tuple[str, ...]:
     return tuple(_ALIASES)
+
+
+def other_specialty_filter(column):
+    """SQL predicate matching the same Other mapping used by ``specialty_for``."""
+    normalized = func.lower(func.trim(column))
+    return or_(column.is_(None), func.trim(column) == "", ~normalized.in_(all_aliases()))
 
 
 def is_known(value: str | None) -> bool:
