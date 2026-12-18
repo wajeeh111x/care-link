@@ -9,7 +9,7 @@ from app.core.config import Settings
 from app.core.tokens import create_access_token
 from app.db.session import get_session
 from app.main import create_app
-from app.models import DoctorProfile, User, UserRole
+from app.models import DoctorProfile, User, UserRole, VerificationStatus
 
 pytestmark = pytest.mark.integration
 
@@ -87,6 +87,17 @@ def test_static_me_routes_precede_public_uuid_route(doctor_client):
     assert client.get("/api/v1/doctors/me").status_code == 200
     assert client.patch("/api/v1/doctors/me", json={"bio": None}).status_code == 200
     assert client.get(f"/api/v1/doctors/{doctor_client[1]}").status_code == 404
+
+
+def test_specialty_change_reopens_verified_profile_for_admin_review(doctor_client):
+    client, user_id, engine, _ = doctor_client
+    with Session(engine) as session:
+        session.get(DoctorProfile, user_id).status = VerificationStatus.VERIFIED
+        session.commit()
+    response = client.patch("/api/v1/doctors/me", json={"specialization": "Dermatology"})
+    assert response.status_code == 200
+    assert response.json()["specialization"] == "Dermatology"
+    assert response.json()["status"] == "pending"
 
 
 @pytest.mark.parametrize(

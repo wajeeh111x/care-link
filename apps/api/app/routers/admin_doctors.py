@@ -20,7 +20,7 @@ from app.schemas.admin_doctors import (
     VerificationDecisionResponse,
 )
 from app.schemas.doctor_profiles import DoctorProfileResponse
-from app.services.specialties import aliases_for, specialty_for
+from app.services.specialties import aliases_for, all_aliases, specialty_for
 
 router = APIRouter(prefix="/admin/doctors", tags=["Admin doctor verification"])
 
@@ -51,8 +51,13 @@ def list_doctors(
         count = count.where(DoctorProfile.status == status)
     if specialty:
         values = aliases_for(specialty)
-        statement = statement.where(func.lower(DoctorProfile.specialization).in_(values))
-        count = count.where(func.lower(DoctorProfile.specialization).in_(values))
+        specialty_filter = (
+            ~func.lower(DoctorProfile.specialization).in_(all_aliases())
+            if specialty.lower() == "other"
+            else func.lower(DoctorProfile.specialization).in_(values)
+        )
+        statement = statement.where(specialty_filter)
+        count = count.where(specialty_filter)
     total = session.scalar(count) or 0
     items = session.scalars(statement.offset((page - 1) * page_size).limit(page_size)).all()
     payload = []

@@ -183,6 +183,10 @@ def aliases_for(value: str) -> tuple[str, ...]:
     return tuple({item.slug.lower(), item.name.lower(), item.specialization.lower(), *item.aliases})
 
 
+def all_aliases() -> tuple[str, ...]:
+    return tuple(_ALIASES)
+
+
 def is_known(value: str | None) -> bool:
     if value is None:
         return True

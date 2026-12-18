@@ -24,7 +24,7 @@ from app.schemas.doctor_profiles import (
     PublicDoctorProfile,
 )
 from app.services.clinical_access import clinical_appointments
-from app.services.specialties import aliases_for, specialty_for
+from app.services.specialties import aliases_for, all_aliases, specialty_for
 
 router = APIRouter(prefix="/doctors", tags=["Doctor profiles"])
 
@@ -106,12 +106,18 @@ def list_public_doctors(
         )
     if specialization:
         values = aliases_for(specialization)
-        filters.append(func.lower(DoctorProfile.specialization).in_(values))
+        if specialization.lower() == "other":
+            filters.append(~func.lower(DoctorProfile.specialization).in_(all_aliases()))
+        else:
+            filters.append(func.lower(DoctorProfile.specialization).in_(values))
     if specialty:
         values = aliases_for(specialty)
         if not values:
             return {"items": [], "page": page, "page_size": page_size, "total": 0}
-        filters.append(func.lower(DoctorProfile.specialization).in_(values))
+        if specialty.lower() == "other":
+            filters.append(~func.lower(DoctorProfile.specialization).in_(all_aliases()))
+        else:
+            filters.append(func.lower(DoctorProfile.specialization).in_(values))
     if city:
         filters.append(func.lower(DoctorProfile.city) == city.lower())
     if gender:
@@ -144,6 +150,7 @@ def list_public_doctors(
                 "specialization": item.specialization,
                 "specialty_slug": specialty_for(item.specialization).slug,
                 "specialty_name": specialty_for(item.specialization).name,
+                "gender": item.gender,
                 "qualifications": item.qualifications,
                 "experience_years": item.experience_years,
                 "fee": item.fee,
@@ -180,7 +187,11 @@ def update_my_profile(
     session: Annotated[Session, Depends(get_session)],
 ) -> DoctorProfile:
     profile = profile_or_404(user)
-    for field, value in data.model_dump(exclude_unset=True).items():
+    values = data.model_dump(exclude_unset=True)
+    if "specialization" in values and values["specialization"] != profile.specialization:
+        if profile.status == VerificationStatus.VERIFIED:
+            profile.status = VerificationStatus.PENDING
+    for field, value in values.items():
         setattr(profile, field, value)
     session.commit()
     session.refresh(profile)
