@@ -12,7 +12,8 @@ re-checks the qualifying appointment link, and admin/unassigned access is denied
 
 Added responsive Astro `/patient/messages` and `/doctor/messages` workspaces with
 conversation lists, connection/typing indicators, compact message bubbles,
-loading/empty/error states and retry controls. Workspace navigation links are
+appointment-contact selectors, loading/empty/error states and retry controls.
+Workspace navigation links are
 available for both roles. Migration `p9f0a1b2c345` adds the direct messaging
 tables, indexes and idempotency constraint; it is applied to the configured
 development database, whose current head is `p9f0a1b2c345`.

@@ -117,6 +117,43 @@ def _message_payload(message: DirectMessage) -> dict:
     }
 
 
+@router.get("/contacts")
+def list_message_contacts(
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_session)],
+):
+    """List appointment-linked contacts eligible for messaging."""
+    role = _role(user)
+    if role == UserRole.PATIENT.value:
+        own = Appointment.patient_id
+        other = Appointment.doctor_id
+        profile = DoctorProfile
+    elif role == UserRole.DOCTOR.value:
+        doctor = session.scalar(select(DoctorProfile).where(DoctorProfile.user_id == user.id))
+        if doctor is None or str(getattr(doctor.status, "value", doctor.status)) != "verified":
+            raise HTTPException(403, "Doctor verification required")
+        own = Appointment.doctor_id
+        other = Appointment.patient_id
+        profile = PatientProfile
+    else:
+        raise HTTPException(403, "Messaging is limited to patients and doctors")
+
+    rows = session.execute(
+        select(profile.user_id, profile.full_name, Appointment.status)
+        .join(Appointment, other == profile.user_id)
+        .where(own == user.id, Appointment.status.in_(ACTIVE_LINK_STATUSES))
+        .distinct()
+        .order_by(profile.full_name)
+    ).all()
+    contacts = {}
+    for participant_id, name, status in rows:
+        contact = contacts.setdefault(
+            participant_id, {"participant_id": participant_id, "name": name, "statuses": []}
+        )
+        contact["statuses"].append(str(getattr(status, "value", status)))
+    return list(contacts.values())
+
+
 @router.post("/conversations", status_code=201)
 def create_conversation(
     data: ConversationCreate,

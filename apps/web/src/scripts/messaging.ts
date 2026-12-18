@@ -13,7 +13,7 @@ if (root) {
   const connection = root.querySelector<HTMLElement>("#connection-status");
   const form = root.querySelector<HTMLFormElement>("#message-form");
   const input = root.querySelector<HTMLTextAreaElement>("#message-input");
-  const participant = root.querySelector<HTMLInputElement>("#participant-id");
+  const participant = root.querySelector<HTMLSelectElement>("#participant-id");
   const start = root.querySelector<HTMLButtonElement>("#start-conversation");
   const typing = root.querySelector<HTMLElement>("#typing-status");
   let selected: string | null = null;
@@ -38,6 +38,24 @@ if (root) {
     for (const [clientId, pending] of failed) rendered.push(`<article class="message-bubble mine"><p>${esc(pending.content)}</p><time>Not sent</time><button class="retry-message" data-client-id="${esc(clientId)}" type="button">Retry</button><small class="message-error">${esc(pending.error)}</small></article>`);
     messages.innerHTML = rendered.length ? rendered.join("") : `<p class="empty-state">Select a conversation to view messages.</p>`;
     messages.scrollTop = messages.scrollHeight;
+  }
+
+  async function loadContacts() {
+    if (!participant) return;
+    try {
+      const contacts = await apiRequest<{ participant_id: string; name: string; statuses: string[] }[]>("/messages/contacts");
+      const previous = participant.value;
+      participant.innerHTML = `<option value="">Choose a ${role === "doctor" ? "patient" : "doctor"}</option>` +
+        contacts.map(contact => `<option value="${esc(contact.participant_id)}">${esc(contact.name)} · ${esc(contact.statuses.map(s => s.replaceAll("_", " ")).join(", "))}</option>`).join("");
+      if (contacts.some(contact => contact.participant_id === previous)) participant.value = previous;
+      participant.disabled = contacts.length === 0;
+      if (start) start.disabled = !participant.value;
+      participant.onchange = () => { if (start) start.disabled = !participant.value; };
+      if (!contacts.length && status) status.textContent = "Book an appointment to start messaging.";
+    } catch {
+      participant.innerHTML = '<option value="">Unable to load contacts</option>';
+      if (status) status.textContent = "Could not load appointment contacts. Refresh to retry.";
+    }
   }
 
   async function loadMessages() {
@@ -92,5 +110,5 @@ if (root) {
   let typingTimer: number | undefined;
   input?.addEventListener("input", () => { if (!selected) return; void apiRequest(`/messages/conversations/${selected}/typing`, { method: "POST", body: JSON.stringify({ is_typing: true }) }); window.clearTimeout(typingTimer); typingTimer = window.setTimeout(() => { if (selected) void apiRequest(`/messages/conversations/${selected}/typing`, { method: "POST", body: JSON.stringify({ is_typing: false }) }); }, 1200); });
   messages?.addEventListener("click", event => { const button = (event.target as Element).closest<HTMLButtonElement>(".retry-message"); const id = button?.dataset.clientId; const pending = id ? failed.get(id) : undefined; if (id && pending) void send(id, pending.content); });
-  void (async () => { try { const me = await apiRequest<{ id: string }>("/auth/me"); currentUserId = me.id; await loadConversations(); connectEvents(); } catch (error) { if (status) status.textContent = error instanceof Error ? error.message : "Unable to load messages"; if (connection) connection.textContent = "Offline"; } })();
+  void (async () => { try { const me = await apiRequest<{ id: string }>("/auth/me"); currentUserId = me.id; await loadContacts(); await loadConversations(); connectEvents(); } catch (error) { if (status) status.textContent = error instanceof Error ? error.message : "Unable to load messages"; if (connection) connection.textContent = "Offline"; } })();
 }
