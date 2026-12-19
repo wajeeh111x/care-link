@@ -1,6 +1,11 @@
 """Secure doctor/patient messaging, delivered over JSON and bounded SSE polling."""
 
+import base64
+import hashlib
+import hmac
 import json
+import os
+import secrets
 import time
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
@@ -592,3 +597,32 @@ def get_call(
     state = _conversation_for_user(session, user, conversation_id).call_state
     response.headers["Cache-Control"] = "no-store"
     return state if call_summary(state) else None
+
+
+@router.get("/conversations/{conversation_id}/ice")
+def call_ice(
+    conversation_id: UUID,
+    response: Response,
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_session)],
+):
+    """Issue time-limited credentials for a TURN REST compatible relay."""
+    _conversation_for_user(session, user, conversation_id)
+    response.headers["Cache-Control"] = "private, no-store"
+    urls = [
+        u.strip()
+        for u in os.getenv("TURN_URLS", "").split(",")
+        if u.strip().startswith(("turn:", "turns:"))
+    ]
+    secret = os.getenv("TURN_SHARED_SECRET")
+    if not urls or not secret:
+        return []
+    username = f"{int(time.time()) + 3600}:{secrets.token_hex(12)}"
+    token = hmac.new(secret.encode(), username.encode(), hashlib.sha1).digest()
+    return [
+        {
+            "urls": urls,
+            "username": username,
+            "credential": base64.b64encode(token).decode("ascii"),
+        }
+    ]

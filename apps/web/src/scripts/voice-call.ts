@@ -9,6 +9,13 @@ export function calls(say:(s:string)=>void){
   let active:Active|undefined;
   const timer=get("call-timer"), output=get("output"), hint=get("call-hint");
   let clock:number|undefined;
+  let deadline:number|undefined;
+  function limit(a:Active,seconds:number,message:string){
+    window.clearTimeout(deadline);
+    deadline=window.setTimeout(()=>{
+      if(active===a){stop();say(message)}
+    },seconds*1000);
+  }
   function startClock(){
     if(clock!==undefined)return;
     const since=performance.now();
@@ -40,7 +47,7 @@ export function calls(say:(s:string)=>void){
   const signal=(a:Active,action:string,sdp="")=>apiRequest(url(a),{method:"POST",body:JSON.stringify({id:a.id,action,sdp})});
   function stop(notify=true){
     const a=active;if(!a)return;
-    active=undefined;
+    active=undefined;window.clearTimeout(deadline);
     window.clearInterval(clock);clock=undefined;
     ring.close();audio.controls=false;a.pc?.close();a.stream?.getTracks().forEach(t=>t.stop());audio.srcObject=null;
     if(notify&&a.sent)void signal(a,"end").catch(()=>{});
@@ -57,20 +64,27 @@ export function calls(say:(s:string)=>void){
   }
   async function connect(a:Active,answer:boolean){
     accept.hidden=true;get("end-caption").textContent="End";
-    if(answer)label.textContent="Connecting…";
+    label.textContent="Waiting for microphone…";
+    limit(a,40,"Call setup timed out. Check microphone permission and retry.");
     try{
       const local=await navigator.mediaDevices.getUserMedia({audio:true});
       if(active!==a){local.getTracks().forEach(t=>t.stop());return}
       a.stream=local;
-      const pc=new RTCPeerConnection({iceServers:[{urls:"stun:stun.l.google.com:19302"}]});
+      label.textContent="Finding audio routes…";
+      const relay=await apiRequest<RTCIceServer[]>(url(a).replace(/call$/, "ice"));
+      if(active!==a)return;
+      const pc=new RTCPeerConnection({iceServers:[
+        {urls:"stun:stun.l.google.com:19302"},...relay
+      ]});
+      const failure=relay.length?"Audio could not connect. Check the TURN relay or try another network.":"Direct audio failed. Try the same Wi-Fi or configure a TURN relay.";
       a.pc=pc;local.getAudioTracks().forEach(t=>pc.addTrack(t,local));
       pc.ontrack=e=>{if(active===a){audio.srcObject=new MediaStream([e.track]);audio.play().catch(()=>{audio.controls=true})}};
       pc.onconnectionstatechange=()=>{
         if(active!==a)return;
-        if(pc.connectionState==="connected"){label.textContent="On call";mute.hidden=false;output.hidden=false;
+        if(pc.connectionState==="connected"){window.clearTimeout(deadline);hint.textContent="";label.textContent="On call";mute.hidden=false;output.hidden=false;
           ring.classList.add("connected");startClock()}
-        if(pc.connectionState==="disconnected")label.textContent="Reconnecting…";
-        if(pc.connectionState==="failed"){stop();say("Call failed. Try another network.")}
+        if(pc.connectionState==="disconnected"){label.textContent="Reconnecting…";limit(a,15,failure)}
+        if(pc.connectionState==="failed"){stop();say(failure)}
       };
       if(answer){
         const remote=await apiRequest<Signal|null>(url(a));
@@ -79,14 +93,22 @@ export function calls(say:(s:string)=>void){
       }
       await pc.setLocalDescription(answer?await pc.createAnswer():await pc.createOffer());
       if(pc.iceGatheringState!=="complete")await new Promise<void>(resolve=>{
-        const timer=setTimeout(resolve,5000);
+        const timer=setTimeout(resolve,12000);
         pc.onicegatheringstatechange=()=>{if(pc.iceGatheringState==="complete"){clearTimeout(timer);resolve()}};
       });
       if(active!==a)return;
-      await signal(a,answer?"answer":"offer",pc.localDescription!.sdp);
+      const sdp=pc.localDescription?.sdp??"";
+      if(!sdp.includes("a=candidate:")){
+        stop();say("No audio network route found. Check browser WebRTC settings or configure TURN.");return;
+      }
+      label.textContent=answer?"Connecting audio…":"Calling…";
+      await signal(a,answer?"answer":"offer",sdp);
       a.sent=true;
       if(active!==a){void signal(a,"end").catch(()=>{});return}
-      setTimeout(()=>{if(active===a&&pc.connectionState!=="connected"){stop();say("Call timed out.")}},55000);
+      if(pc.connectionState!=="connected"){
+        if(answer)limit(a,25,failure);
+        else limit(a,48,"No answer. Try calling again.");
+      }
     }catch{if(active===a){stop();say("Unable to connect. Check microphone access and network.")}}
   }
   end.onclick=()=>stop();
@@ -112,9 +134,14 @@ export function calls(say:(s:string)=>void){
       if(state?.id!==a.id){stop(false);return}
       if(state.phase!=="active")return;
       if(a.pc?.signalingState==="have-local-offer"){
-        label.textContent="Connecting…";
+        label.textContent="Retrieving answer…";
         const remote=await apiRequest<Signal|null>(url(a));
-        if(active===a&&remote?.id===a.id&&remote.answer)await a.pc.setRemoteDescription({type:"answer",sdp:remote.answer});
+        if(active===a&&remote?.id===a.id&&remote.answer){
+          label.textContent="Connecting audio…";
+          limit(a,25,"Audio connection timed out. Try the same Wi-Fi or check TURN settings.");
+          try{await a.pc.setRemoteDescription({type:"answer",sdp:remote.answer})}
+          catch{if(active===a){stop();say("Could not apply the call answer. Please redial.")}return}
+        }
       }
       if(active===a&&Date.now()-a.last>10000){await signal(a,"heartbeat");a.last=Date.now()}
     }
