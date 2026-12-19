@@ -1212,3 +1212,10 @@ because the configured Neon test hostname intermittently failed DNS resolution (
 passed before 3 DNS failures and 122 setup errors); no aggregate pass claim is made.
 Live authenticated desktop/mobile messaging, microphone/WebRTC calls, production
 migration and Vercel smoke verification remain deployment-environment checks.
+
+Release verification for chat voice (16 Dec 2026): commit `6a44ad4` was pushed to
+`origin/main`; both existing Vercel production deployments reached Ready. The
+backend health endpoint and frontend home/login routes returned HTTP 200. No
+production database migration was executed because the local configuration points
+to `carelink_dev` and no verified production database target was exposed to this
+workspace; run the migration only from the production-controlled environment.
