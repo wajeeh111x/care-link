@@ -3,10 +3,10 @@
 import json
 import time
 from datetime import UTC, datetime, timedelta
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
@@ -42,6 +42,15 @@ class TypingUpdate(BaseModel):
     is_typing: bool = False
 
 
+def _verified(doctor_id):
+    return (
+        select(DoctorProfile.user_id)
+        .where(DoctorProfile.user_id == doctor_id, DoctorProfile.status == "verified")
+        .correlate_except(DoctorProfile)
+        .exists()
+    )
+
+
 def _role(user: User) -> str:
     return str(getattr(user.role, "value", user.role))
 
@@ -63,6 +72,7 @@ def _authorized_pair(session: Session, user: User, participant_id: UUID) -> tupl
             Appointment.doctor_id == doctor_id,
             Appointment.patient_id == patient_id,
             Appointment.status.in_(ACTIVE_LINK_STATUSES),
+            _verified(Appointment.doctor_id),
         )
         .limit(1)
     )
@@ -96,6 +106,7 @@ def _conversation_for_user(
                 Appointment.doctor_id == conversation.doctor_id,
                 Appointment.patient_id == conversation.patient_id,
                 Appointment.status.in_(ACTIVE_LINK_STATUSES),
+                _verified(Appointment.doctor_id),
             )
             .limit(1)
         )
@@ -112,6 +123,7 @@ def _message_payload(message: DirectMessage) -> dict:
         "sender_id": str(message.sender_id),
         "client_message_id": message.client_message_id,
         "content": message.content,
+        "media_type": message.media_type,
         "created_at": message.created_at,
         "read_at": message.read_at,
     }
@@ -141,7 +153,11 @@ def list_message_contacts(
     rows = session.execute(
         select(profile.user_id, profile.full_name, Appointment.status)
         .join(Appointment, other == profile.user_id)
-        .where(own == user.id, Appointment.status.in_(ACTIVE_LINK_STATUSES))
+        .where(
+            own == user.id,
+            Appointment.status.in_(ACTIVE_LINK_STATUSES),
+            _verified(Appointment.doctor_id),
+        )
         .distinct()
         .order_by(profile.full_name)
     ).all()
@@ -216,7 +232,17 @@ def list_conversations(
     rows = session.execute(
         select(DirectConversation, name_column, unread)
         .join(profile, join_column)
-        .where(predicate)
+        .where(
+            predicate,
+            _verified(DirectConversation.doctor_id),
+            select(Appointment.id)
+            .where(
+                Appointment.doctor_id == DirectConversation.doctor_id,
+                Appointment.patient_id == DirectConversation.patient_id,
+                Appointment.status.in_(ACTIVE_LINK_STATUSES),
+            )
+            .exists(),
+        )
         .order_by(DirectConversation.updated_at.desc())
     ).all()
     return [
@@ -226,6 +252,12 @@ def list_conversations(
             "participant_name": name,
             "updated_at": item.updated_at,
             "unread_count": count,
+            "call": call_summary(item.call_state),
+            "typing": bool(
+                item.typing_user_id != user.id
+                and item.typing_until
+                and item.typing_until > datetime.now(UTC)
+            ),
         }
         for item, name, count in rows
     ]
@@ -389,3 +421,174 @@ def events(
 def await_disconnect(request: Request) -> bool:
     # Vercel-compatible bounded SSE; disconnect detection is intentionally best effort.
     return False
+
+
+MEDIA_LIMIT = 3 * 1024 * 1024
+MEDIA = {
+    "image/png": (b"\x89PNG\r\n\x1a\n", "png"),
+    "image/jpeg": (b"\xff\xd8\xff", "jpg"),
+    "application/pdf": (b"%PDF-", "pdf"),
+    "audio/webm": (b"\x1aE\xdf\xa3", "webm"),
+    "audio/ogg": (b"OggS", "ogg"),
+    "audio/mp4": (b"ftyp", "m4a"),
+}
+
+
+def validate_media(kind, data):
+    if len(data) > MEDIA_LIMIT:
+        raise HTTPException(413, "Maximum file size is 3 MB")
+    offset = 4 if kind == "audio/mp4" else 0
+    if kind not in MEDIA or not data[offset:].startswith(MEDIA[kind][0]):
+        raise HTTPException(415, "Unsupported or invalid file")
+
+
+@router.post("/conversations/{conversation_id}/media", status_code=201)
+async def upload_media(
+    conversation_id: UUID,
+    client_id: UUID,
+    request: Request,
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_session)],
+):
+    conversation = _conversation_for_user(session, user, conversation_id)
+    kind = request.headers.get("content-type", "").split(";")[0].lower()
+    data = bytearray()
+    async for chunk in request.stream():
+        if len(data) + len(chunk) > MEDIA_LIMIT:
+            raise HTTPException(413, "Maximum file size is 3 MB")
+        data.extend(chunk)
+    validate_media(kind, data)
+    query = select(DirectMessage).where(
+        DirectMessage.conversation_id == conversation_id,
+        DirectMessage.client_message_id == str(client_id),
+        DirectMessage.sender_id == user.id,
+    )
+    existing = session.scalar(query)
+    if existing:
+        return _message_payload(existing)
+    message = DirectMessage(
+        conversation_id=conversation_id,
+        sender_id=user.id,
+        client_message_id=str(client_id),
+        media=bytes(data),
+        media_type=kind,
+        content="Voice note" if kind.startswith("audio/") else "Attachment." + MEDIA[kind][1],
+    )
+    conversation.updated_at = datetime.now(UTC)
+    session.add(message)
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        message = session.scalar(query)
+        if not message:
+            raise HTTPException(409, "Attachment conflict") from None
+    return _message_payload(message)
+
+
+@router.get("/conversations/{conversation_id}/media/{message_id}")
+def download_media(
+    conversation_id: UUID,
+    message_id: UUID,
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_session)],
+):
+    _conversation_for_user(session, user, conversation_id)
+    message = session.scalar(
+        select(DirectMessage).where(
+            DirectMessage.conversation_id == conversation_id, DirectMessage.id == message_id
+        )
+    )
+    if not message or message.media_type not in MEDIA or not message.media:
+        raise HTTPException(404, "Attachment unavailable")
+    return Response(
+        message.media,
+        media_type=message.media_type,
+        headers={
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Disposition": "attachment; filename=carelink." + MEDIA[message.media_type][1],
+        },
+    )
+
+
+class CallAction(BaseModel):
+    action: Literal["offer", "answer", "end", "heartbeat"]
+    id: UUID
+    sdp: str = Field(default="", max_length=32000)
+
+
+def call_summary(state):
+    if state and state["expires"] > time.time():
+        return {key: state[key] for key in ("id", "caller", "phase")}
+    return None
+
+
+def transition(state, action, actor, now):
+    if state and state["expires"] <= now:
+        state = None
+    if action.action in ("offer", "answer"):
+        tracks = [line for line in action.sdp.splitlines() if line.startswith("m=")]
+        if len(tracks) != 1 or not tracks[0].startswith("m=audio "):
+            raise HTTPException(422, "Audio calls only")
+    if action.action == "offer":
+        if state:
+            raise HTTPException(409, "Call already in progress")
+        return dict(
+            id=str(action.id), caller=actor, phase="ringing", offer=action.sdp, expires=now + 45
+        )
+    if not state or state["id"] != str(action.id):
+        raise HTTPException(409, "Call ended")
+    if action.action == "end":
+        return None
+    if action.action == "answer":
+        if actor == state["caller"] or state["phase"] != "ringing":
+            raise HTTPException(409, "Cannot answer this call")
+        return dict(
+            state,
+            phase="active",
+            answer=action.sdp,
+            caller_seen=now,
+            recipient_seen=now,
+            expires=now + 40,
+        )
+    if state["phase"] != "active":
+        raise HTTPException(409, "Call is not active")
+    state = dict(state)
+    state["caller_seen" if actor == state["caller"] else "recipient_seen"] = now
+    state["expires"] = min(state["caller_seen"], state["recipient_seen"]) + 40
+    return state
+
+
+@router.post("/conversations/{conversation_id}/call")
+def signal_call(
+    conversation_id: UUID,
+    data: CallAction,
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_session)],
+):
+    _conversation_for_user(session, user, conversation_id)
+    conversation = session.scalar(
+        select(DirectConversation)
+        .where(DirectConversation.id == conversation_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if not conversation:
+        raise HTTPException(404, "Conversation unavailable")
+    state = transition(conversation.call_state, data, str(user.id), time.time())
+    conversation.call_state = state
+    session.commit()
+    return call_summary(state)
+
+
+@router.get("/conversations/{conversation_id}/call")
+def get_call(
+    conversation_id: UUID,
+    response: Response,
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_session)],
+):
+    state = _conversation_for_user(session, user, conversation_id).call_state
+    response.headers["Cache-Control"] = "no-store"
+    return state if call_summary(state) else None

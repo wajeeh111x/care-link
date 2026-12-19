@@ -1,0 +1,61 @@
+<section id="dm" aria-label="Private messages">
+  <aside>
+    <div class="bar"><strong>Inbox</strong><small id="network" role="status">Loading…</small></div>
+    <input type="search" id="search-chat" placeholder="Search appointment contacts" aria-label="Search appointment contacts"/>
+    <nav id="contacts" aria-label="Appointment conversations"></nav>
+  </aside>
+  <section class="thread">
+    <div class="bar">
+      <button id="back" aria-label="Back to inbox">‹</button>
+      <div><strong id="who">Your messages</strong><small id="presence">Choose an appointment contact</small></div>
+      <button id="phone" disabled aria-label="Start voice call" title="Voice call"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 3h4l2 5-3 2q2 4 6 6l2-3 5 2v4q0 3-5 2Q4 17 3 7q-1-4 2-4Z"/></svg></button>
+    </div>
+    <div id="feed" aria-label="Message history"><div class="welcome">Start a conversation<small>Pick a name to send a message, photo or voice note.</small></div></div>
+    <div id="notice" role="status"></div>
+    <form id="compose" hidden>
+      <input id="file" type="file" accept="image/png,image/jpeg,application/pdf" hidden/>
+      <button type="button" id="attach" aria-label="Attach a photo or PDF" title="Photo or PDF up to 3 MB">+</button>
+      <textarea rows="1" id="draft" aria-label="Message" maxlength="4000" placeholder="Message…"></textarea>
+      <button type="button" id="mic" aria-label="Record voice note" title="Record up to 60 seconds"><svg width="20" height="22" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg></button>
+      <button type="submit" class="send" aria-label="Send message">➤</button>
+    </form>
+  </section>
+  <div id="ring" hidden role="region" aria-label="Audio call"><strong id="call-label"></strong>
+    <button id="accept">Answer</button><button id="mute" hidden>Mute</button><button id="end">Decline</button>
+    <audio id="remote" autoplay></audio>
+  </div>
+</section>
+<script src="../scripts/messaging.ts"></script>
+<style is:global>
+#dm{position:relative;display:grid;grid-template-columns:minmax(240px,30%) minmax(0,1fr);height:clamp(450px,73dvh,860px);background:#0c111b;color:#f0f6ff;border:1px solid #273244;border-radius:22px;overflow:hidden}
+#dm [hidden]{display:none!important}
+#dm aside,#dm .thread{min-height:0;display:flex;flex-direction:column;min-width:0}
+#dm aside{border-right:1px solid #263042;background:#111925}
+#dm .bar,#dm #compose,#dm #ring{display:flex;align-items:center;gap:10px;padding:15px}
+#dm .bar{justify-content:space-between;border-bottom:1px solid #ffffff12;min-height:72px}
+#dm strong{overflow-wrap:anywhere;font-size:1rem}
+#dm small,#dm time{display:block;font-size:.77rem;color:#a9bacf}
+#dm button{display:inline-flex;align-items:center;justify-content:center;background:#243044;color:#edf6ff;border:0;border-radius:50px;min-height:40px;min-width:40px;padding:8px;cursor:pointer;font-weight:600;font-size:.9rem}
+#dm button:hover,#dm button:focus-visible{background:#324968}
+#dm button:disabled{opacity:.45;cursor:default}
+#dm #search-chat{width:calc(100% - 28px);margin:14px;border-radius:14px;padding:12px;background:#090f19;border:1px solid #293649;color:white}
+#dm #contacts{display:block;overflow:auto;padding:8px}
+#dm #contacts button{display:flex;width:100%;justify-content:flex-start;text-align:left;gap:12px;background:transparent;padding:13px 9px;border-radius:14px;white-space:normal}
+#dm #contacts button:hover,#dm #contacts .chosen{background:#20334b}
+#dm .avatar{display:grid;place-items:center;flex:none;width:43px;height:43px;border-radius:50%;background:linear-gradient(135deg,#35ead2,#5986ff 60%,#9958ef);box-shadow:inset 0 1px 3px #fff5;color:white}
+#dm .thread{background:radial-gradient(ellipse at top right,#13253d,transparent 60%)}
+#dm #feed{flex:1;min-height:0;overflow:auto;padding:18px;overflow-wrap:anywhere}
+#dm .welcome{text-align:center;margin:15% auto;font-size:1.3rem;font-weight:650}
+#dm article{width:fit-content;max-width:82%;margin:8px 0;padding:10px 15px;background:#222d40;border-radius:19px 19px 19px 5px;white-space:pre-wrap;line-height:1.45}
+#dm article.mine{margin-left:auto;background:linear-gradient(125deg,#255ec2,#6643b4);border-radius:19px 19px 5px 19px}
+#dm article time{color:#dfebff;font-size:.69rem;margin-top:4px}
+#dm img,#dm audio{max-width:100%;max-height:290px;border-radius:12px}
+#dm #compose{margin:12px;padding:6px;background:#161f30;border:1px solid #344158;border-radius:25px}
+#dm textarea{resize:none;flex:1;min-width:0;background:transparent;color:white;border:0;padding:8px;min-height:38px;font-size:16px}
+#dm #notice{padding:0 16px;color:#95e3dc}
+#dm .send,#dm #accept{background:#55e5d5;color:#091c26}
+#dm #ring{position:absolute;top:8px;right:10px;border-radius:20px;background:#173451;box-shadow:0 10px 30px #0008;flex-wrap:wrap;max-width:95%}
+#dm #end{background:#bb334d}
+#dm #back{display:none}
+@media(max-width:720px){#dm{grid-template-columns:100%;height:72dvh}#dm #back{display:flex}#dm.open aside,#dm:not(.open) .thread{display:none}#dm #compose{gap:3px;margin:6px}}
+</style>

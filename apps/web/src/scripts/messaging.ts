@@ -1,114 +1,184 @@
-import { apiRequest, apiStream } from "../lib/auth";
+import { apiRequest, apiDownload, initializeProtectedSession } from "../lib/auth";
+import { calls } from "./voice-call";
 
-type Conversation = { id: string; participant_id: string; participant_name: string; unread_count: number; updated_at: string };
-type Message = { id: string; sender_id: string; client_message_id: string; content: string; created_at: string; read_at: string | null };
-type MessagePage = { items: Message[]; total: number };
-
-const root = document.querySelector<HTMLElement>("[data-messaging]");
-if (root) {
-  const role = root.dataset.role ?? "patient";
-  const list = root.querySelector<HTMLElement>("#conversation-list");
-  const messages = root.querySelector<HTMLElement>("#message-list");
-  const status = root.querySelector<HTMLElement>("#message-status");
-  const connection = root.querySelector<HTMLElement>("#connection-status");
-  const form = root.querySelector<HTMLFormElement>("#message-form");
-  const input = root.querySelector<HTMLTextAreaElement>("#message-input");
-  const participant = root.querySelector<HTMLSelectElement>("#participant-id");
-  const start = root.querySelector<HTMLButtonElement>("#start-conversation");
-  const typing = root.querySelector<HTMLElement>("#typing-status");
-  let selected: string | null = null;
-  let currentUserId = "";
-  const failed = new Map<string, { content: string; error: string }>();
-
-  const esc = (value: string) => value.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c] ?? c));
-  const formatDate = (value: string) => new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
-
-  function renderConversations(items: Conversation[]) {
-    if (!list) return;
-    list.innerHTML = items.length ? items.map(item => `<button class="conversation-row ${item.id === selected ? "active" : ""}" data-id="${esc(item.id)}" type="button"><strong>${esc(item.participant_name)}</strong><small>${item.unread_count ? `${item.unread_count} unread · ` : ""}${formatDate(item.updated_at)}</small></button>`).join("") : `<p class="empty-state">No conversations yet. Start one with an authorized ${role === "doctor" ? "patient" : "doctor"}.</p>`;
-  }
-
-  function renderMessages(items: Message[]) {
-    if (!messages) return;
-    const rendered = items.map(item => {
-      const mine = item.sender_id === currentUserId;
-      const retry = failed.has(item.client_message_id) ? `<button class="retry-message" data-client-id="${esc(item.client_message_id)}" type="button">Retry</button><small class="message-error">${esc(failed.get(item.client_message_id)?.error ?? "Not sent")}</small>` : "";
-      return `<article class="message-bubble ${mine ? "mine" : "theirs"}"><p>${esc(item.content)}</p><time>${formatDate(item.created_at)}${mine && item.read_at ? " · Read" : ""}</time>${retry}</article>`;
-    });
-    for (const [clientId, pending] of failed) rendered.push(`<article class="message-bubble mine"><p>${esc(pending.content)}</p><time>Not sent</time><button class="retry-message" data-client-id="${esc(clientId)}" type="button">Retry</button><small class="message-error">${esc(pending.error)}</small></article>`);
-    messages.innerHTML = rendered.length ? rendered.join("") : `<p class="empty-state">Select a conversation to view messages.</p>`;
-    messages.scrollTop = messages.scrollHeight;
-  }
-
-  async function loadContacts() {
-    if (!participant) return;
-    try {
-      const contacts = await apiRequest<{ participant_id: string; name: string; statuses: string[] }[]>("/messages/contacts");
-      const previous = participant.value;
-      participant.innerHTML = `<option value="">Choose a ${role === "doctor" ? "patient" : "doctor"}</option>` +
-        contacts.map(contact => `<option value="${esc(contact.participant_id)}">${esc(contact.name)} · ${esc(contact.statuses.map(s => s.replaceAll("_", " ")).join(", "))}</option>`).join("");
-      if (contacts.some(contact => contact.participant_id === previous)) participant.value = previous;
-      participant.disabled = contacts.length === 0;
-      if (start) start.disabled = !participant.value;
-      participant.onchange = () => { if (start) start.disabled = !participant.value; };
-      if (!contacts.length && status) status.textContent = "Book an appointment to start messaging.";
-    } catch {
-      participant.innerHTML = '<option value="">Unable to load contacts</option>';
-      if (status) status.textContent = "Could not load appointment contacts. Refresh to retry.";
-    }
-  }
-
-  async function loadMessages() {
-    if (!selected) { renderMessages([]); return; }
-    const data = await apiRequest<MessagePage>(`/messages/conversations/${selected}/messages?page_size=100`);
-    renderMessages(data.items);
-    await apiRequest(`/messages/conversations/${selected}/read`, { method: "POST" });
-  }
-
-  async function loadConversations() {
-    const items = await apiRequest<Conversation[]>("/messages/conversations");
-    renderConversations(items);
-    const requested = new URLSearchParams(location.search).get(role === "doctor" ? "patient_id" : "doctor_id");
-    if (!selected && requested) {
-      const created = await apiRequest<{ id: string }>("/messages/conversations", { method: "POST", body: JSON.stringify({ participant_id: requested }) });
-      selected = created.id;
-    }
-    if (!selected && items[0]) selected = items[0].id;
-    renderConversations(items);
-    await loadMessages();
-  }
-
-  async function send(clientId: string, content: string) {
-    if (!selected) return;
-    try {
-      await apiRequest(`/messages/conversations/${selected}/messages`, { method: "POST", body: JSON.stringify({ client_message_id: clientId, content }) });
-      failed.delete(clientId);
-      if (status) status.textContent = "Message sent";
-      await loadMessages();
-    } catch (error) {
-      failed.set(clientId, { content, error: error instanceof Error ? error.message : "Unable to send message" });
-      if (status) status.textContent = "Message failed. Retry when connected.";
-      await loadMessages();
-    }
-  }
-
-  function connectEvents() {
-    if (!selected) return;
-    void apiStream(`/messages/conversations/${selected}/events`).then(response => {
-      if (connection) connection.textContent = "Connected";
-      const reader = response.body?.getReader();
-      if (!reader) return;
-      const decoder = new TextDecoder();
-      const read = (): void => { void reader.read().then(({ done, value }) => { if (done) { if (connection) connection.textContent = "Reconnecting…"; setTimeout(connectEvents, 500); return; } const chunk = decoder.decode(value); if (chunk.includes("event: message")) void loadMessages(); if (chunk.includes("event: typing") && typing) typing.textContent = chunk.includes('"is_typing": true') ? "Typing…" : ""; read(); }); };
-      read();
-    }).catch(() => { if (connection) connection.textContent = "Polling for updates"; });
-  }
-
-  list?.addEventListener("click", event => { const button = (event.target as Element).closest<HTMLButtonElement>("[data-id]"); if (button) { selected = button.dataset.id ?? null; renderConversations([]); void loadMessages().then(connectEvents); } });
-  start?.addEventListener("click", async () => { const id = participant?.value.trim(); if (!id) return; try { const created = await apiRequest<{ id: string }>("/messages/conversations", { method: "POST", body: JSON.stringify({ participant_id: id }) }); selected = created.id; if (status) status.textContent = "Conversation ready"; await loadConversations(); connectEvents(); } catch (error) { if (status) status.textContent = error instanceof Error ? error.message : "Unable to start conversation"; } });
-  form?.addEventListener("submit", event => { event.preventDefault(); const content = input?.value.trim(); if (!content || !selected) return; const id = crypto.randomUUID(); if (input) input.value = ""; void send(id, content); });
-  let typingTimer: number | undefined;
-  input?.addEventListener("input", () => { if (!selected) return; void apiRequest(`/messages/conversations/${selected}/typing`, { method: "POST", body: JSON.stringify({ is_typing: true }) }); window.clearTimeout(typingTimer); typingTimer = window.setTimeout(() => { if (selected) void apiRequest(`/messages/conversations/${selected}/typing`, { method: "POST", body: JSON.stringify({ is_typing: false }) }); }, 1200); });
-  messages?.addEventListener("click", event => { const button = (event.target as Element).closest<HTMLButtonElement>(".retry-message"); const id = button?.dataset.clientId; const pending = id ? failed.get(id) : undefined; if (id && pending) void send(id, pending.content); });
-  void (async () => { try { const me = await apiRequest<{ id: string }>("/auth/me"); currentUserId = me.id; await loadContacts(); await loadConversations(); connectEvents(); } catch (error) { if (status) status.textContent = error instanceof Error ? error.message : "Unable to load messages"; if (connection) connection.textContent = "Offline"; } })();
+type Contact = {participant_id:string; name:string; statuses:string[]};
+type Thread = {id:string; participant_id:string; participant_name:string; unread_count:number; typing:boolean; call:null|{id:string;caller:string;phase:string}};
+type Msg = {id:string; sender_id:string; content:string; media_type:string|null; created_at:string; read_at:string|null};
+const el = <T extends HTMLElement = HTMLElement>(id:string) => document.getElementById(id) as T;
+const root=el("dm"), feed=el("feed"), list=el("contacts"), draft=el<HTMLTextAreaElement>("draft");
+const search=el<HTMLInputElement>("search-chat"), file=el<HTMLInputElement>("file");
+const say=(s:string)=>{el("notice").textContent=s};
+const post=(body:unknown)=>({method:"POST",body:JSON.stringify(body)});
+const base="/messages/conversations";
+let me="", current="", peer="", generation=0, historySize=50, syncing=false;
+let contacts:Contact[]=[], threads:Thread[]=[], last="", priorList="";
+let recording:MediaRecorder|undefined, recordingTimer=0, capturing=false;
+const urls=new Set<string>();
+const drafts=new Map<string,string>();
+type Pending={id:string; text:string; file?:Blob};
+const failed=new Map<string,Pending[]>();
+const call=calls(say);
+function release(){for(const url of urls) URL.revokeObjectURL(url);urls.clear()}
+function button(text:string,run:()=>void){
+  const b=document.createElement("button"); b.type="button"; b.textContent=text;b.onclick=run;return b;
 }
+function drawList(){
+  const key=JSON.stringify([contacts,threads,peer,search.value]);
+  if(key===priorList)return;
+  priorList=key;list.replaceChildren();
+  const order=[...new Set([...threads.map(t=>t.participant_id),...contacts.map(c=>c.participant_id)])];
+  for(const id of order){
+    const c=contacts.find(x=>x.participant_id===id);
+    if(!c||!c.name.toLowerCase().includes(search.value.toLowerCase()))continue;
+    const t=threads.find(x=>x.participant_id===id);
+    const b=button("",()=>void openChat(c));
+    if(peer===id)b.className="chosen";
+    const icon=document.createElement("span");icon.className="avatar";
+    icon.textContent=c.name.split(" ").slice(0,2).map(w=>w[0]).join("").toUpperCase();
+    const name=document.createElement("strong");name.textContent=c.name;
+    const meta=document.createElement("small");
+    meta.textContent=t?.typing?"Typing…":t?.unread_count?String(t.unread_count)+" unread":c.statuses.join(" · ").replaceAll("_"," ");
+    name.append(meta);b.append(icon,name);list.append(b);
+  }
+  if(!list.childElementCount)list.textContent=search.value?"No matches":"No eligible appointment contacts yet.";
+}
+function closeChat(){
+  generation++;if(current)drafts.set(current,draft.value);
+  current="";peer="";last="";draft.value="";feed.replaceChildren();release();
+  el("compose").hidden=true;root.classList.remove("open");el<HTMLButtonElement>("phone").disabled=true;
+  el("who").textContent="Your messages";el("presence").textContent="Choose an appointment contact";say("");drawList();
+}
+async function openChat(c:Contact){
+  if(recording||capturing){say("Finish your voice note first.");return}
+  closeChat();const token=generation;
+  peer=c.participant_id;root.classList.add("open");el("who").textContent=c.name;drawList();
+  try{
+    const t=threads.find(x=>x.participant_id===c.participant_id)??await apiRequest<{id:string}>(base,post({participant_id:c.participant_id}));
+    if(token!==generation)return;
+    current=t.id;historySize=50;draft.value=drafts.get(current)??"";
+    el("compose").hidden=false;el<HTMLButtonElement>("phone").disabled=false;
+    el("presence").textContent="Private conversation";await refresh();
+  }catch{if(token===generation)say("Unable to open this conversation. Try again.")}
+}
+let fetchSeq=0;
+async function refresh(){
+  const id=current;if(!id)return;
+  const seq=++fetchSeq;
+  const data=await apiRequest<{items:Msg[];total:number}>(base+"/"+id+"/messages?page_size="+historySize);
+  if(seq!==fetchSeq||id!==current)return;
+  const key=JSON.stringify([data,failed.get(id)]);
+  if(key!==last){
+    const bottom=feed.scrollHeight-feed.scrollTop-feed.clientHeight<90||!last;
+    last=key;release();feed.replaceChildren();
+    if(data.total>data.items.length)feed.append(button("Earlier messages",()=>void older(id,2)));
+    for(const m of data.items)feed.append(bubble(m,id));
+    if(!data.items.length)feed.append("Say hello to start this conversation.");
+    for(const p of failed.get(id)??[])feed.append(button("Retry · "+p.text.slice(0,32),()=>void send(id,p)));
+    if(bottom)feed.scrollTop=feed.scrollHeight;
+  }
+  if(!document.hidden&&data.items.some(m=>m.sender_id!==me&&!m.read_at))await apiRequest(base+"/"+id+"/read",{method:"POST"});
+}
+async function older(id:string,page:number){
+  try{
+    const data=await apiRequest<{items:Msg[];total:number}>(base+"/"+id+"/messages?page_size="+historySize+"&page="+page);
+    if(current!==id)return;
+    const height=feed.scrollHeight;feed.querySelector(":scope > button:first-child")?.remove();
+    feed.prepend(...data.items.map(m=>bubble(m,id)));
+    if(page*historySize<data.total)feed.prepend(button("Earlier messages",()=>void older(id,page+1)));
+    feed.scrollTop+=feed.scrollHeight-height;
+  }catch{say("Unable to load older messages.")}
+}
+function bubble(m:Msg,id:string){
+  const item=document.createElement("article"),mine=m.sender_id===me;
+  if(mine)item.className="mine";
+  if(!m.media_type)item.textContent=m.content;
+  else{
+    const b=button(m.media_type.startsWith("audio")?"▶  Voice note":m.media_type.startsWith("image")?"View photo":"Download PDF",async()=>{
+      b.disabled=true;
+      try{
+        const blob=await apiDownload(base+"/"+id+"/media/"+m.id);
+        if(!b.isConnected||current!==id)return;
+        const url=URL.createObjectURL(blob);urls.add(url);
+        if(blob.type.startsWith("audio/")){const audio=new Audio(url);audio.controls=true;b.replaceWith(audio);void audio.play().catch(()=>{});}
+        else if(blob.type.startsWith("image/")){const im=new Image();im.alt="Shared photo";im.src=url;b.replaceWith(im)}
+        else{
+          const a=document.createElement("a");
+          a.href=url;
+          a.download="carelink.pdf";
+          a.hidden=true;
+          document.body.append(a);
+          a.click();
+          window.setTimeout(()=>{a.remove();URL.revokeObjectURL(url);urls.delete(url)},30_000);
+        }
+      }catch{say("Could not retrieve attachment.")}finally{b.disabled=false}
+    });item.append(b);
+  }
+  const time=document.createElement("time");time.textContent=new Date(m.created_at).toLocaleString(undefined,{dateStyle:"short",timeStyle:"short"})+(mine&&m.read_at?" · Seen":"");
+  item.append(time);return item;
+}
+async function send(id:string,p:Pending){
+  if(!id)return;
+  if(p.file&&p.file.size>3*1024*1024){say("Choose a file under 3 MB.");return}
+  if(id===current)say("Sending…");
+  const path=base+"/"+id;
+  try{
+    if(p.file)await apiRequest(path+"/media?client_id="+p.id,{method:"POST",body:p.file});
+    else await apiRequest(path+"/messages",post({content:p.text,client_message_id:p.id}));
+    failed.set(id,(failed.get(id)??[]).filter(x=>x.id!==p.id));
+    if(id===current)say("");
+  }catch{
+    const entries=failed.get(id)??[];if(!entries.includes(p))failed.set(id,[...entries,p]);
+    if(id===current)say("Send failed. Retry below.");
+  }
+  if(current===id)await refresh().catch(()=>say("Waiting for updates…"));
+}
+el("compose").onsubmit=e=>{e.preventDefault();const text=draft.value.trim();if(current&&text){draft.value="";void send(current,{id:crypto.randomUUID(),text})}};
+draft.onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();el<HTMLFormElement>("compose").requestSubmit()}};
+let typed=0;
+draft.oninput=()=>{if(current&&Date.now()-typed>1800){typed=Date.now();void apiRequest(base+"/"+current+"/typing",post({is_typing:true})).catch(()=>{})}};
+search.oninput=drawList;
+el("back").onclick=()=>{if(!recording&&!capturing)closeChat()};
+el("attach").onclick=()=>{const id=current;file.value="";file.onchange=()=>{const f=file.files?.[0];if(f&&current===id)void send(id,{id:crypto.randomUUID(),text:f.name,file:f})};file.click()};
+el("phone").onclick=()=>{if(current&&!recording&&!capturing)void call.start(current,el("who").textContent??"")};
+el("mic").onclick=async()=>{
+  if(recording){if(recording.state==="recording")recording.stop();return}
+  if(capturing||call.busy())return;
+  capturing=true;const id=current;
+  let stream:MediaStream|undefined;
+  try{
+    const mime=["audio/webm","audio/mp4","audio/ogg"].find(t=>MediaRecorder.isTypeSupported(t));
+    if(!mime)throw Error();
+    stream=await navigator.mediaDevices.getUserMedia({audio:true});
+    if(id!==current||call.busy()){stream.getTracks().forEach(t=>t.stop());return}
+    const rec=new MediaRecorder(stream,{mimeType:mime,audioBitsPerSecond:48000});
+    const chunks:Blob[]=[];rec.ondataavailable=e=>chunks.push(e.data);
+    rec.onstop=()=>{
+      clearTimeout(recordingTimer);stream?.getTracks().forEach(t=>t.stop());recording=undefined;
+      el("mic").textContent="🎙";say("");
+      const blob=new Blob(chunks,{type:mime});
+      if(blob.size&&current===id&&window.confirm("Send this voice note?"))void send(id,{id:crypto.randomUUID(),text:"Voice note",file:blob});
+    };
+    rec.start();recording=rec;el("mic").textContent="■";say("Recording · Tap stop to review sending · 60s max");
+    recordingTimer=window.setTimeout(()=>rec.stop(),60000);
+  }catch{stream?.getTracks().forEach(t=>t.stop());say("Microphone unavailable. Check browser permissions.")}finally{capturing=false}
+};
+let ticks=0;
+async function sync(){
+  if(syncing)return;
+  syncing=true;
+  try{
+    if(!me)me=(await initializeProtectedSession()).id;
+    if(ticks++%5===0||!contacts.length)contacts=await apiRequest<Contact[]>("/messages/contacts");
+    const before=current;
+    threads=await apiRequest<Thread[]>(base);drawList();
+    if(before===current&&current&&!threads.some(t=>t.id===current)&&!recording)closeChat();
+    await call.update(threads,me,Boolean(recording||capturing));
+    if(current){
+      el("presence").textContent=threads.find(t=>t.id===current)?.typing?"Typing…":"Private conversation";
+      await refresh();
+    }
+    el("network").textContent="Up to date";
+  }catch{el("network").textContent="Reconnecting…"}finally{syncing=false}
+}
+window.addEventListener("pagehide",()=>{current="";if(recording?.state==="recording")recording.stop();call.stop();release()});
+setInterval(()=>void sync(),3000);void sync();

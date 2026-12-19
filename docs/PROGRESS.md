@@ -1199,3 +1199,16 @@ disk; production uses `STORAGE_BACKEND=supabase` and private bucket credentials.
 Affected backend Ruff and diff checks pass. Supabase live integration, vulnerability
 audits and Render/Vercel smoke tests remain pending because external connectivity and
 deployment credentials are not available here.
+
+Chat voice patch verification: applied the appointment-scoped private media and
+bounded audio-call signaling patch. Added direct-message media columns and transient
+call state in migration `q0a1b2c3d456`; development is upgraded to that Alembic head
+and `alembic check` reports no drift. Media allowlisting/size validation, signaling
+state transitions, attachment scoping, contact authorization and idempotent message
+retry tests pass (7 focused tests). Ruff, Astro check, ESLint, 34 frontend tests and
+the production build pass. Attachment downloads now use an appended download anchor
+and revoke its object URL after completion. The full backend suite could not complete
+because the configured Neon test hostname intermittently failed DNS resolution (162
+passed before 3 DNS failures and 122 setup errors); no aggregate pass claim is made.
+Live authenticated desktop/mobile messaging, microphone/WebRTC calls, production
+migration and Vercel smoke verification remain deployment-environment checks.
