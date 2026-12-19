@@ -15,7 +15,7 @@ from app.models.medical_history import (
     MedicalHistoryItem,
 )
 from app.models.medical_models import MedicalModel
-from app.models.messaging import DirectConversation, DirectMessage
+from app.models.messaging import CallHistory, DirectConversation, DirectMessage
 from app.models.refresh_sessions import RefreshSession
 from app.models.reviews import DoctorReview
 from app.models.soap import SoapAddendum, SoapReport
@@ -53,6 +53,7 @@ __all__ = [
     "IndexingJob",
     "DirectConversation",
     "DirectMessage",
+    "CallHistory",
     "MedicalModel",
     "SoapAddendum",
     "SoapReport",

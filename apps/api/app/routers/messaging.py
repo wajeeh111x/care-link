@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 from app.db.session import get_session
 from app.models import (
     Appointment,
+    CallHistory,
     DirectConversation,
     DirectMessage,
     DoctorProfile,
@@ -593,7 +594,38 @@ def signal_call(
     )
     if not conversation:
         raise HTTPException(404, "Conversation unavailable")
-    state = transition(conversation.call_state, data, str(user.id), time.time())
+    now = time.time()
+    previous = conversation.call_state
+    state = transition(previous, data, str(user.id), now)
+    if data.action == "offer":
+        receiver = (
+            conversation.patient_id
+            if user.id == conversation.doctor_id
+            else conversation.doctor_id
+        )
+        history = CallHistory(
+            conversation_id=conversation.id,
+            caller_id=user.id,
+            receiver_id=receiver,
+            kind=data.kind,
+            status="ringing",
+        )
+        session.add(history)
+        session.flush()
+        state["history_id"] = str(history.id)
+    elif previous and previous.get("history_id"):
+        history = session.get(CallHistory, UUID(previous["history_id"]))
+        if history:
+            if data.action == "answer":
+                history.status = "completed"
+                history.answered_at = datetime.now(UTC)
+            elif data.action == "end":
+                history.ended_at = datetime.now(UTC)
+                history.status = "completed" if history.answered_at else "cancelled"
+                if history.answered_at:
+                    history.duration_seconds = max(
+                        0, int((history.ended_at - history.answered_at).total_seconds())
+                    )
     conversation.call_state = state
     session.commit()
     return call_summary(state)
@@ -609,6 +641,36 @@ def get_call(
     state = _conversation_for_user(session, user, conversation_id).call_state
     response.headers["Cache-Control"] = "no-store"
     return state if call_summary(state) else None
+
+
+@router.get("/conversations/{conversation_id}/calls")
+def call_history(
+    conversation_id: UUID,
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_session)],
+    limit: int = Query(default=50, ge=1, le=100),
+):
+    conversation = _conversation_for_user(session, user, conversation_id)
+    rows = session.scalars(
+        select(CallHistory)
+        .where(CallHistory.conversation_id == conversation.id)
+        .order_by(CallHistory.started_at.desc())
+        .limit(limit)
+    ).all()
+    return [
+        {
+            "id": item.id,
+            "caller_id": item.caller_id,
+            "receiver_id": item.receiver_id,
+            "kind": item.kind,
+            "status": item.status,
+            "started_at": item.started_at,
+            "answered_at": item.answered_at,
+            "ended_at": item.ended_at,
+            "duration_seconds": item.duration_seconds,
+        }
+        for item in rows
+    ]
 
 
 @router.get("/conversations/{conversation_id}/ice")
