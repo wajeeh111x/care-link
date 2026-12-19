@@ -1,11 +1,13 @@
 import { apiRequest } from "../lib/auth";
-type Signal={id:string;caller:string;phase:string;offer?:string;answer?:string};
+type Signal={id:string;caller:string;phase:string;kind?:"audio"|"video";offer?:string;answer?:string};
 type Peer={id:string;participant_name:string;call:Signal|null};
-type Active={thread:string;id:string;name:string;pc?:RTCPeerConnection;stream?:MediaStream;sent:boolean;last:number};
+type Active={thread:string;id:string;name:string;kind:"audio"|"video";pc?:RTCPeerConnection;stream?:MediaStream;sent:boolean;last:number};
 export function calls(say:(s:string)=>void){
   const get=(id:string)=>document.getElementById(id)!;
   const ring=get("ring") as HTMLDialogElement, label=get("call-label"), accept=get("accept"), mute=get("mute"), end=get("end");
   const audio=get("remote") as HTMLAudioElement;
+  const localVideo=get("local-video") as HTMLVideoElement;
+  const remoteVideo=get("remote-video") as HTMLVideoElement;
   let active:Active|undefined;
   const timer=get("call-timer"), output=get("output"), hint=get("call-hint");
   let clock:number|undefined;
@@ -44,12 +46,13 @@ export function calls(say:(s:string)=>void){
     }catch{hint.textContent="Audio output unchanged."}
   };
   const url=(a:Active)=>"/messages/conversations/"+a.thread+"/call";
-  const signal=(a:Active,action:string,sdp="")=>apiRequest(url(a),{method:"POST",body:JSON.stringify({id:a.id,action,sdp})});
+  const signal=(a:Active,action:string,sdp="")=>apiRequest(url(a),{method:"POST",body:JSON.stringify({id:a.id,action,sdp,kind:a.kind})});
   function stop(notify=true){
     const a=active;if(!a)return;
     active=undefined;window.clearTimeout(deadline);
     window.clearInterval(clock);clock=undefined;
     ring.close();audio.controls=false;a.pc?.close();a.stream?.getTracks().forEach(t=>t.stop());audio.srcObject=null;
+    localVideo.srcObject=null;remoteVideo.srcObject=null;localVideo.hidden=true;remoteVideo.hidden=true;
     if(notify&&a.sent)void signal(a,"end").catch(()=>{});
   }
   function show(a:Active,incoming:boolean){
@@ -58,7 +61,7 @@ export function calls(say:(s:string)=>void){
     get("call-name").textContent=a.name;
     get("call-avatar").textContent=a.name.replace(/^Dr\.?\s+/i,"").trim().split(/\s+/).slice(0,2).map(word=>word[0]).join("").toUpperCase();
     get("end-caption").textContent=incoming?"Decline":"End";setMuted(false);
-    label.textContent=incoming?"Incoming voice call":"Calling…";
+    label.textContent=incoming?`Incoming ${a.kind} call`:`Calling…`;
     ring.showModal();
     (incoming?accept:end).focus();
   }
@@ -67,9 +70,13 @@ export function calls(say:(s:string)=>void){
     label.textContent="Waiting for microphone…";
     limit(a,40,"Call setup timed out. Check microphone permission and retry.");
     try{
-      const local=await navigator.mediaDevices.getUserMedia({audio:true});
+      const local=await navigator.mediaDevices.getUserMedia({audio:true,video:a.kind==="video"});
       if(active!==a){local.getTracks().forEach(t=>t.stop());return}
       a.stream=local;
+      if(a.kind==="video"){
+        localVideo.hidden=false;localVideo.srcObject=local;
+        ring.classList.add("video-call");
+      }
       label.textContent="Finding audio routes…";
       const relay=await apiRequest<RTCIceServer[]>(url(a).replace(/call$/, "ice"));
       if(active!==a)return;
@@ -78,7 +85,16 @@ export function calls(say:(s:string)=>void){
       ]});
       const failure=relay.length?"Audio could not connect. Check the TURN relay or try another network.":"Direct audio failed. Try the same Wi-Fi or configure a TURN relay.";
       a.pc=pc;local.getAudioTracks().forEach(t=>pc.addTrack(t,local));
-      pc.ontrack=e=>{if(active===a){audio.srcObject=new MediaStream([e.track]);audio.play().catch(()=>{audio.controls=true})}};
+      pc.ontrack=e=>{
+        if(active!==a)return;
+        if(a.kind==="video"){
+          const stream=remoteVideo.srcObject instanceof MediaStream?remoteVideo.srcObject:new MediaStream();
+          stream.addTrack(e.track);remoteVideo.hidden=false;remoteVideo.srcObject=stream;
+          remoteVideo.play().catch(()=>{});
+        }else{
+          audio.srcObject=new MediaStream([e.track]);audio.play().catch(()=>{audio.controls=true});
+        }
+      };
       pc.onconnectionstatechange=()=>{
         if(active!==a)return;
         if(pc.connectionState==="connected"){window.clearTimeout(deadline);hint.textContent="";label.textContent="On call";mute.hidden=false;output.hidden=false;
@@ -88,7 +104,7 @@ export function calls(say:(s:string)=>void){
       };
       if(answer){
         const remote=await apiRequest<Signal|null>(url(a));
-        if(remote?.id!==a.id||!remote.offer)throw Error();
+        if(remote?.id!==a.id||!remote.offer||remote.kind!==a.kind)throw Error();
         await pc.setRemoteDescription({type:"offer",sdp:remote.offer});
       }
       await pc.setLocalDescription(answer?await pc.createAnswer():await pc.createOffer());
@@ -115,16 +131,16 @@ export function calls(say:(s:string)=>void){
   mute.onclick=()=>{const track=active?.stream?.getAudioTracks()[0];if(track){track.enabled=!track.enabled;setMuted(!track.enabled)}};
   return {
     stop,busy:()=>!!active,
-    async start(thread:string,name:string){
+    async start(thread:string,name:string,kind:"audio"|"video"="audio"){
       if(active)return;
-      const a={thread,id:crypto.randomUUID(),name,sent:false,last:0};
+      const a={thread,id:crypto.randomUUID(),name,kind,sent:false,last:0};
       show(a,false);await connect(a,false);
     },
     async update(rows:Peer[],me:string,recording:boolean){
       if(!active&&!recording){
         const t=rows.find(row=>row.call?.phase==="ringing"&&row.call.caller!==me);
         if(t?.call){
-          const a={thread:t.id,id:t.call.id,name:t.participant_name,sent:true,last:0};
+          const a={thread:t.id,id:t.call.id,name:t.participant_name,kind:t.call.kind??"audio",sent:true,last:0};
           show(a,true);accept.onclick=()=>void connect(a,true);
         }
         return;
@@ -136,7 +152,7 @@ export function calls(say:(s:string)=>void){
       if(a.pc?.signalingState==="have-local-offer"){
         label.textContent="Retrieving answer…";
         const remote=await apiRequest<Signal|null>(url(a));
-        if(active===a&&remote?.id===a.id&&remote.answer){
+        if(active===a&&remote?.id===a.id&&remote.answer&&remote.kind===a.kind){
           label.textContent="Connecting audio…";
           limit(a,25,"Audio connection timed out. Try the same Wi-Fi or check TURN settings.");
           try{await a.pc.setRemoteDescription({type:"answer",sdp:remote.answer})}

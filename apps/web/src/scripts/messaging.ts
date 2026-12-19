@@ -45,7 +45,7 @@ function drawList(){
 function closeChat(){
   generation++;if(current)drafts.set(current,draft.value);
   current="";peer="";last="";draft.value="";feed.replaceChildren();release();
-  el("compose").hidden=true;root.classList.remove("open");el<HTMLButtonElement>("phone").disabled=true;
+  el("compose").hidden=true;root.classList.remove("open");el<HTMLButtonElement>("phone").disabled=true;el<HTMLButtonElement>("camera").disabled=true;
   el("who").textContent="Your messages";el("presence").textContent="Choose an appointment contact";say("");drawList();
 }
 async function openChat(c:Contact){
@@ -56,7 +56,7 @@ async function openChat(c:Contact){
     const t=threads.find(x=>x.participant_id===c.participant_id)??await apiRequest<{id:string}>(base,post({participant_id:c.participant_id}));
     if(token!==generation)return;
     current=t.id;historySize=50;draft.value=drafts.get(current)??"";
-    el("compose").hidden=false;el<HTMLButtonElement>("phone").disabled=false;
+    el("compose").hidden=false;el<HTMLButtonElement>("phone").disabled=false;el<HTMLButtonElement>("camera").disabled=false;
     el("presence").textContent="Private conversation";await refresh();
   }catch{if(token===generation)say("Unable to open this conversation. Try again.")}
 }
@@ -139,7 +139,8 @@ draft.oninput=()=>{if(current&&Date.now()-typed>1800){typed=Date.now();void apiR
 search.oninput=drawList;
 el("back").onclick=()=>{if(!recording&&!capturing)closeChat()};
 el("attach").onclick=()=>{const id=current;file.value="";file.onchange=()=>{const f=file.files?.[0];if(f&&current===id)void send(id,{id:crypto.randomUUID(),text:f.name,file:f})};file.click()};
-el("phone").onclick=()=>{if(current&&!recording&&!capturing)void call.start(current,el("who").textContent??"")};
+el("phone").onclick=()=>{if(current&&!recording&&!capturing)void call.start(current,el("who").textContent??"","audio")};
+el("camera").onclick=()=>{if(current&&!recording&&!capturing)void call.start(current,el("who").textContent??"","video")};
 el("mic").onclick=async()=>{
   if(recording){if(recording.state==="recording")recording.stop();return}
   if(capturing||call.busy())return;

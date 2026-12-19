@@ -35,6 +35,22 @@ def test_signaling():
         transition(active, CallAction(id=uuid4(), action="end"), "alice", 103)
 
 
+def test_video_signaling_preserves_media_type_and_rejects_mismatch():
+    key = uuid4()
+    offer = CallAction(
+        id=key,
+        action="offer",
+        kind="video",
+        sdp="m=audio 9 RTP/AVP 0\nm=video 9 RTP/AVP 96",
+    )
+    state = transition(None, offer, "alice", 100)
+    assert state["kind"] == "video"
+    answer = CallAction(id=key, action="answer", kind="audio", sdp="m=audio 9 RTP/AVP 0")
+    with pytest.raises(HTTPException) as error:
+        transition(state, answer, "bob", 101)
+    assert error.value.status_code == 409
+
+
 def test_attachment_is_scoped_to_authorized_thread(monkeypatch):
     from types import SimpleNamespace
 

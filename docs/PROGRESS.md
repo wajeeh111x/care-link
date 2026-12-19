@@ -1219,3 +1219,12 @@ backend health endpoint and frontend home/login routes returned HTTP 200. No
 production database migration was executed because the local configuration points
 to `carelink_dev` and no verified production database target was exposed to this
 workspace; run the migration only from the production-controlled environment.
+
+RTC/video signaling slice: added authenticated audio/video call selection in the
+messaging header, local/remote video elements, camera permission handling, video
+media-track validation, and explicit audio/video media type preservation through
+offer/answer signaling. Existing TURN credential retrieval, ICE candidate checks,
+timeouts, mute and audio-output controls remain intact. Focused backend coverage is
+8 passing tests; Astro check, ESLint, 34 frontend tests and production build pass.
+TURN remains optional and unconfigured locally, so restrictive-network relay testing
+requires a configured free/self-hosted relay and two authenticated browser sessions.

@@ -520,12 +520,18 @@ def download_media(
 class CallAction(BaseModel):
     action: Literal["offer", "answer", "end", "heartbeat"]
     id: UUID
+    kind: Literal["audio", "video"] = "audio"
     sdp: str = Field(default="", max_length=32000)
 
 
 def call_summary(state):
     if state and state["expires"] > time.time():
-        return {key: state[key] for key in ("id", "caller", "phase")}
+        return {
+            "id": state["id"],
+            "caller": state["caller"],
+            "kind": state.get("kind", "audio"),
+            "phase": state["phase"],
+        }
     return None
 
 
@@ -534,16 +540,22 @@ def transition(state, action, actor, now):
         state = None
     if action.action in ("offer", "answer"):
         tracks = [line for line in action.sdp.splitlines() if line.startswith("m=")]
-        if len(tracks) != 1 or not tracks[0].startswith("m=audio "):
-            raise HTTPException(422, "Audio calls only")
+        expected = ["m=audio "] if action.kind == "audio" else ["m=audio ", "m=video "]
+        if len(tracks) != len(expected) or any(
+            not track.startswith(prefix) for track, prefix in zip(tracks, expected, strict=True)
+        ):
+            raise HTTPException(422, "Invalid call media tracks")
     if action.action == "offer":
         if state:
             raise HTTPException(409, "Call already in progress")
         return dict(
-            id=str(action.id), caller=actor, phase="ringing", offer=action.sdp, expires=now + 45
+            id=str(action.id), caller=actor, kind=action.kind, phase="ringing", offer=action.sdp,
+            expires=now + 45,
         )
     if not state or state["id"] != str(action.id):
         raise HTTPException(409, "Call ended")
+    if action.action == "answer" and state.get("kind", "audio") != action.kind:
+        raise HTTPException(409, "Call media type changed")
     if action.action == "end":
         return None
     if action.action == "answer":
