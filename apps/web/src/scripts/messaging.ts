@@ -2,20 +2,21 @@ import { apiRequest, apiDownload, initializeProtectedSession } from "../lib/auth
 import { calls } from "./voice-call";
 
 type Contact = {participant_id:string; name:string; statuses:string[]};
-type Thread = {id:string; participant_id:string; participant_name:string; unread_count:number; typing:boolean; call:null|{id:string;caller:string;phase:string}};
-type Msg = {id:string; sender_id:string; content:string; media_type:string|null; created_at:string; read_at:string|null};
+type Thread = {id:string; participant_id:string; participant_name:string; unread_count:number; typing:boolean; call:null|{id:string;caller:string;phase:string;kind?:"audio"|"video"}};
+type Msg = {id:string; sender_id:string; content:string; media_type:string|null; file_name?:string|null; file_size?:number|null; reply_to_id?:string|null; edited_at?:string|null; deleted_at?:string|null; created_at:string; read_at:string|null};
+type CallRow = {kind:string;status:string;started_at:string};
 const el = <T extends HTMLElement = HTMLElement>(id:string) => document.getElementById(id) as T;
 const root=el("dm"), feed=el("feed"), list=el("contacts"), draft=el<HTMLTextAreaElement>("draft");
-const search=el<HTMLInputElement>("search-chat"), file=el<HTMLInputElement>("file");
+const search=el<HTMLInputElement>("search-chat"), file=el<HTMLInputElement>("file"), messageSearch=el<HTMLInputElement>("search-messages");
 const say=(s:string)=>{el("notice").textContent=s};
 const post=(body:unknown)=>({method:"POST",body:JSON.stringify(body)});
 const base="/messages/conversations";
 let me="", current="", peer="", generation=0, historySize=50, syncing=false;
-let contacts:Contact[]=[], threads:Thread[]=[], last="", priorList="";
+let contacts:Contact[]=[], threads:Thread[]=[], last="", priorList="", replying:Msg|undefined, editing:Msg|undefined;
 let recording:MediaRecorder|undefined, recordingTimer=0, capturing=false;
 const urls=new Set<string>();
 const drafts=new Map<string,string>();
-type Pending={id:string; text:string; file?:Blob};
+type Pending={id:string; text:string; file?:Blob; replyTo?:string};
 const failed=new Map<string,Pending[]>();
 const call=calls(say);
 function release(){for(const url of urls) URL.revokeObjectURL(url);urls.clear()}
@@ -45,7 +46,7 @@ function drawList(){
 function closeChat(){
   generation++;if(current)drafts.set(current,draft.value);
   current="";peer="";last="";draft.value="";feed.replaceChildren();release();
-  el("compose").hidden=true;root.classList.remove("open");el<HTMLButtonElement>("phone").disabled=true;el<HTMLButtonElement>("camera").disabled=true;
+  replying=undefined;editing=undefined;el("reply-preview").hidden=true;el("compose").hidden=true;root.classList.remove("open");el<HTMLButtonElement>("phone").disabled=true;el<HTMLButtonElement>("camera").disabled=true;el("pin-chat").hidden=true;el("mute-chat").hidden=true;
   el("who").textContent="Your messages";el("presence").textContent="Choose an appointment contact";say("");drawList();
 }
 async function openChat(c:Contact){
@@ -56,7 +57,7 @@ async function openChat(c:Contact){
     const t=threads.find(x=>x.participant_id===c.participant_id)??await apiRequest<{id:string}>(base,post({participant_id:c.participant_id}));
     if(token!==generation)return;
     current=t.id;historySize=50;draft.value=drafts.get(current)??"";
-    el("compose").hidden=false;el<HTMLButtonElement>("phone").disabled=false;el<HTMLButtonElement>("camera").disabled=false;
+    el("compose").hidden=false;el<HTMLButtonElement>("phone").disabled=false;el<HTMLButtonElement>("camera").disabled=false;el("pin-chat").hidden=false;el("mute-chat").hidden=false;
     el("presence").textContent="Private conversation";await refresh();
   }catch{if(token===generation)say("Unable to open this conversation. Try again.")}
 }
@@ -71,7 +72,12 @@ async function refresh(){
     const bottom=feed.scrollHeight-feed.scrollTop-feed.clientHeight<90||!last;
     last=key;release();feed.replaceChildren();
     if(data.total>data.items.length)feed.append(button("Earlier messages",()=>void older(id,2)));
-    for(const m of data.items)feed.append(bubble(m,id));
+    let day="";
+    for(const m of data.items){
+      const value=new Date(m.created_at);const today=new Date();const label=value.toDateString()===today.toDateString()?"Today":new Date(today.getTime()-86400000).toDateString()===value.toDateString()?"Yesterday":value.toLocaleDateString();
+      if(label!==day){const sep=document.createElement("div");sep.className="date-separator";sep.textContent=label;feed.append(sep);day=label}
+      feed.append(bubble(m,id));
+    }
     if(!data.items.length)feed.append("Say hello to start this conversation.");
     for(const p of failed.get(id)??[])feed.append(button("Retry · "+p.text.slice(0,32),()=>void send(id,p)));
     if(bottom)feed.scrollTop=feed.scrollHeight;
@@ -91,16 +97,18 @@ async function older(id:string,page:number){
 function bubble(m:Msg,id:string){
   const item=document.createElement("article"),mine=m.sender_id===me;
   if(mine)item.className="mine";
-  if(!m.media_type)item.textContent=m.content;
+  const body=document.createElement("div");
+  if(m.deleted_at)body.textContent="Message deleted";
+  else if(!m.media_type)body.textContent=m.content;
   else{
-    const b=button(m.media_type.startsWith("audio")?"▶  Voice note":m.media_type.startsWith("image")?"View photo":"Download PDF",async()=>{
+    const b=button(m.media_type.startsWith("audio")?"▶  Voice note":m.media_type.startsWith("image")?"Loading image…":`▣ ${m.file_name??"Document.pdf"} · ${m.file_size?Math.ceil(m.file_size/1024)+" KB":"PDF"}`,async()=>{
       b.disabled=true;
       try{
         const blob=await apiDownload(base+"/"+id+"/media/"+m.id);
         if(!b.isConnected||current!==id)return;
         const url=URL.createObjectURL(blob);urls.add(url);
         if(blob.type.startsWith("audio/")){const audio=new Audio(url);audio.controls=true;b.replaceWith(audio);void audio.play().catch(()=>{});}
-        else if(blob.type.startsWith("image/")){const im=new Image();im.alt="Shared photo";im.src=url;b.replaceWith(im)}
+        else if(blob.type.startsWith("image/")){const im=new Image();im.alt="Shared photo";im.src=url;im.onclick=()=>{const viewer=el<HTMLDialogElement>("image-viewer");el<HTMLImageElement>("full-image").src=url;viewer.showModal()};b.replaceWith(im)}
         else{
           const a=document.createElement("a");
           a.href=url;
@@ -111,11 +119,21 @@ function bubble(m:Msg,id:string){
           window.setTimeout(()=>{a.remove();URL.revokeObjectURL(url);urls.delete(url)},30_000);
         }
       }catch{say("Could not retrieve attachment.")}finally{b.disabled=false}
-    });item.append(b);
+    });item.append(b);if(m.media_type.startsWith("image"))void (async()=>{try{const blob=await apiDownload(base+"/"+id+"/media/"+m.id);const url=URL.createObjectURL(blob);urls.add(url);const im=new Image();im.alt="Shared photo";im.loading="lazy";im.src=url;im.onclick=()=>{el<HTMLImageElement>("full-image").src=url;el<HTMLDialogElement>("image-viewer").showModal()};if(b.isConnected)b.replaceWith(im)}catch{}})();
   }
+  item.prepend(body);
+  if(m.reply_to_id){const quote=document.createElement("small");quote.textContent="↪ Reply";quote.className="reply-link";item.prepend(quote)}
+  const actions=document.createElement("div");actions.className="message-actions";
+  const react=button("♡",()=>void reactMessage(id,m.id,"❤️"));const reply=button("↩",()=>setReply(m));const copy=button("Copy",()=>void navigator.clipboard?.writeText(m.content));actions.append(react,reply,copy);
+  if(mine&&!m.deleted_at){actions.append(button("Edit",()=>setEdit(m)),button("Delete",()=>void deleteMessage(id,m.id)))}
+  item.append(actions);item.ondblclick=()=>void reactMessage(id,m.id,"❤️");
   const time=document.createElement("time");time.textContent=new Date(m.created_at).toLocaleString(undefined,{dateStyle:"short",timeStyle:"short"})+(mine&&m.read_at?" · Seen":"");
   item.append(time);return item;
 }
+function setReply(m:Msg){replying=m;editing=undefined;const box=el("reply-preview");box.hidden=false;box.textContent="Replying to: "+m.content.slice(0,100);draft.focus()}
+function setEdit(m:Msg){editing=m;replying=undefined;const box=el("reply-preview");box.hidden=false;box.textContent="Editing message";draft.value=m.content;draft.focus()}
+async function reactMessage(id:string,messageId:string,reaction:string){await apiRequest(base+"/"+id+"/messages/"+messageId+"/reaction",{method:"PUT",body:JSON.stringify({reaction})}).catch(()=>say("Reaction failed."));await refresh()}
+async function deleteMessage(id:string,messageId:string){if(!window.confirm("Delete this message?"))return;await apiRequest(base+"/"+id+"/messages/"+messageId,{method:"DELETE"}).catch(()=>say("Delete failed."));await refresh()}
 async function send(id:string,p:Pending){
   if(!id)return;
   if(p.file&&p.file.size>3*1024*1024){say("Choose a file under 3 MB.");return}
@@ -123,7 +141,7 @@ async function send(id:string,p:Pending){
   const path=base+"/"+id;
   try{
     if(p.file)await apiRequest(path+"/media?client_id="+p.id,{method:"POST",body:p.file});
-    else await apiRequest(path+"/messages",post({content:p.text,client_message_id:p.id}));
+    else await apiRequest(path+"/messages",post({content:p.text,client_message_id:p.id,reply_to_id:p.replyTo??null}));
     failed.set(id,(failed.get(id)??[]).filter(x=>x.id!==p.id));
     if(id===current)say("");
   }catch{
@@ -132,11 +150,18 @@ async function send(id:string,p:Pending){
   }
   if(current===id)await refresh().catch(()=>say("Waiting for updates…"));
 }
-el("compose").onsubmit=e=>{e.preventDefault();const text=draft.value.trim();if(current&&text){draft.value="";void send(current,{id:crypto.randomUUID(),text})}};
+el("compose").onsubmit=e=>{e.preventDefault();const text=draft.value.trim();if(!current||!text)return;if(editing){void apiRequest(base+"/"+current+"/messages/"+editing.id,{method:"PUT",body:JSON.stringify({content:text})}).then(()=>refresh()).catch(()=>say("Edit failed."));editing=undefined}else{draft.value="";void send(current,{id:crypto.randomUUID(),text,replyTo:replying?.id})}replying=undefined;el("reply-preview").hidden=true};
 draft.onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();el<HTMLFormElement>("compose").requestSubmit()}};
 let typed=0;
 draft.oninput=()=>{if(current&&Date.now()-typed>1800){typed=Date.now();void apiRequest(base+"/"+current+"/typing",post({is_typing:true})).catch(()=>{})}};
 search.oninput=drawList;
+messageSearch.oninput=async()=>{if(!current||!messageSearch.value.trim()){await refresh();return}try{const rows=await apiRequest<Msg[]>(base+"/"+current+"/search?q="+encodeURIComponent(messageSearch.value));feed.replaceChildren(...rows.map(m=>bubble(m,current)))}catch{say("Message search unavailable.")}};
+el("close-image").onclick=()=>el<HTMLDialogElement>("image-viewer").close();
+el("emoji").onclick=()=>{let picker=document.getElementById("emoji-picker");if(!picker){picker=document.createElement("div");picker.id="emoji-picker";for(const symbol of ["❤️","😂","😮","😢","👍","👏","🙏","😊","✨","✅"]){const b=button(symbol,()=>{draft.value+=symbol;draft.focus()});picker.append(b)}el("compose").append(picker)}else picker.remove()};
+el("chats-tab").onclick=()=>{el("chats-tab").classList.add("active");el("calls-tab").classList.remove("active");el("contacts").hidden=false;el("call-history").hidden=true};
+el("calls-tab").onclick=async()=>{el("calls-tab").classList.add("active");el("chats-tab").classList.remove("active");el("contacts").hidden=true;const history=el("call-history");history.hidden=false;history.replaceChildren();for(const t of threads){try{const rows=await apiRequest<CallRow[]>(base+"/"+t.id+"/calls");for(const row of rows){const item=document.createElement("div");item.className="call-row"+(row.status==="missed"?" missed":"");item.textContent=(row.kind??"audio")+" · "+row.status+" · "+t.participant_name;const time=document.createElement("small");time.textContent=new Date(row.started_at).toLocaleString();item.append(time);history.append(item)}}catch{}}};
+el("pin-chat").onclick=()=>{if(current)void apiRequest(base+"/"+current+"/preferences",{method:"PUT",body:JSON.stringify({pinned:true})})};
+el("mute-chat").onclick=()=>{if(current)void apiRequest(base+"/"+current+"/preferences",{method:"PUT",body:JSON.stringify({muted:true})})};
 el("back").onclick=()=>{if(!recording&&!capturing)closeChat()};
 el("attach").onclick=()=>{const id=current;file.value="";file.onchange=()=>{const f=file.files?.[0];if(f&&current===id)void send(id,{id:crypto.randomUUID(),text:f.name,file:f})};file.click()};
 el("phone").onclick=()=>{if(current&&!recording&&!capturing)void call.start(current,el("who").textContent??"","audio")};

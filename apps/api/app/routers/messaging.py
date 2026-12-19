@@ -46,6 +46,7 @@ class ConversationCreate(BaseModel):
 class MessageCreate(BaseModel):
     client_message_id: str = Field(min_length=8, max_length=80)
     content: str = Field(min_length=1, max_length=4000)
+    reply_to_id: UUID | None = None
 
 
 class TypingUpdate(BaseModel):
@@ -544,11 +545,19 @@ def send_message(
     )
     if existing is not None:
         return _message_payload(existing)
+    if data.reply_to_id is not None and session.scalar(
+        select(DirectMessage.id).where(
+            DirectMessage.id == data.reply_to_id,
+            DirectMessage.conversation_id == conversation.id,
+        )
+    ) is None:
+        raise HTTPException(400, "Reply target is not in this conversation")
     message = DirectMessage(
         conversation_id=conversation.id,
         sender_id=user.id,
         client_message_id=data.client_message_id,
         content=data.content.strip(),
+        reply_to_id=data.reply_to_id,
     )
     session.add(message)
     conversation.updated_at = datetime.now(UTC)
