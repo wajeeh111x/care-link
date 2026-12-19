@@ -20,10 +20,37 @@
       <button type="submit" class="send" aria-label="Send message">➤</button>
     </form>
   </section>
-  <div id="ring" hidden role="region" aria-label="Audio call"><strong id="call-label"></strong>
-    <button id="accept">Answer</button><button id="mute" hidden>Mute</button><button id="end">Decline</button>
-    <audio id="remote" autoplay></audio>
-  </div>
+  <dialog id="ring" aria-labelledby="call-name" aria-describedby="call-label">
+    <div class="call-body">
+      <div class="call-brand"><span aria-hidden="true">✚</span> CARELINK &nbsp; / &nbsp; VOICE CALL</div>
+      <div class="call-person">
+        <div id="call-avatar" aria-hidden="true"></div>
+        <h2 id="call-name"></h2>
+        <div id="call-label" role="status"></div>
+        <time id="call-timer" hidden></time>
+      </div>
+      <audio id="remote" autoplay></audio>
+      <div id="call-hint" role="status"></div>
+      <div class="call-actions">
+        <button type="button" id="output" hidden>
+          <svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8M19 5q7 7 0 14"/></svg>
+          <span>Audio</span>
+        </button>
+        <button type="button" id="mute" hidden aria-pressed="false">
+          <svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/><path class="slash" d="M3 3l18 18"/></svg>
+          <span id="mute-caption">Mute</span>
+        </button>
+        <button type="button" id="end">
+          <svg viewBox="0 0 24 24"><path d="M5 3h4l2 5-3 2q2 4 6 6l2-3 5 2v4q0 3-5 2Q4 17 3 7q-1-4 2-4Z"/></svg>
+          <span id="end-caption">Decline</span>
+        </button>
+        <button type="button" id="accept" autofocus>
+          <svg viewBox="0 0 24 24"><path d="M5 3h4l2 5-3 2q2 4 6 6l2-3 5 2v4q0 3-5 2Q4 17 3 7q-1-4 2-4Z"/></svg>
+          <span>Answer</span>
+        </button>
+      </div>
+    </div>
+  </dialog>
 </section>
 <script src="../scripts/messaging.ts"></script>
 <style is:global>
@@ -31,7 +58,7 @@
 #dm [hidden]{display:none!important}
 #dm aside,#dm .thread{min-height:0;display:flex;flex-direction:column;min-width:0}
 #dm aside{border-right:1px solid #263042;background:#111925}
-#dm .bar,#dm #compose,#dm #ring{display:flex;align-items:center;gap:10px;padding:15px}
+#dm .bar,#dm #compose{display:flex;align-items:center;gap:10px;padding:15px}
 #dm .bar{justify-content:space-between;border-bottom:1px solid #ffffff12;min-height:72px}
 #dm strong{overflow-wrap:anywhere;font-size:1rem}
 #dm small,#dm time{display:block;font-size:.77rem;color:#a9bacf}
@@ -54,8 +81,36 @@
 #dm textarea{resize:none;flex:1;min-width:0;background:transparent;color:white;border:0;padding:8px;min-height:38px;font-size:16px}
 #dm #notice{padding:0 16px;color:#95e3dc}
 #dm .send,#dm #accept{background:#55e5d5;color:#091c26}
-#dm #ring{position:absolute;top:8px;right:10px;border-radius:20px;background:#173451;box-shadow:0 10px 30px #0008;flex-wrap:wrap;max-width:95%}
-#dm #end{background:#bb334d}
+#dm #ring{margin:auto;padding:0;width:min(410px,94vw);max-height:94dvh;overflow:auto;border:1px solid #ffffff24;border-radius:30px;color:white;background:radial-gradient(ellipse at 50% 22%,#16635f 0%,#103637 40%,#09171e 82%);box-shadow:0 32px 100px #0009}
+#dm #ring::backdrop{background:#02080ed9;backdrop-filter:blur(12px)}
+#ring .call-body{display:flex;flex-direction:column;align-items:center;text-align:center;min-height:min(570px,90dvh);padding:32px 14px 38px;gap:14px}
+#ring .call-brand{font-size:11px;letter-spacing:.16em;color:#c4ede7;font-weight:700}
+#ring .call-brand span{color:#52efc5;font-size:18px;vertical-align:middle}
+#ring .call-person{margin:auto;width:100%;padding:35px 0 12px}
+#ring #call-avatar{position:relative;margin:auto;display:grid;place-items:center;width:112px;height:112px;border-radius:50%;font:600 38px/1 system-ui;background:linear-gradient(145deg,#51d9b7,#116a74 75%);box-shadow:inset 0 2px 2px #fff6,0 8px 32px #001a1f66}
+#ring #call-avatar::before,#ring #call-avatar::after{content:"";position:absolute;inset:-10px;border:1px solid #8df9db55;border-radius:50%}
+#ring #call-avatar::after{inset:-22px;opacity:.45}
+@media(prefers-reduced-motion:no-preference){
+#ring:not(.connected) #call-avatar::before,#ring:not(.connected) #call-avatar::after{animation:care-ring 2s infinite ease-out}
+#ring:not(.connected) #call-avatar::after{animation-delay:.65s}
+}
+@keyframes care-ring{from{transform:scale(.94);opacity:.8}to{transform:scale(1.28);opacity:0}}
+#dm #ring h2{font:600 25px/1.25 system-ui;letter-spacing:-.025em;color:white;margin:38px 0 8px;overflow-wrap:anywhere}
+#ring #call-label,#ring #call-hint{color:#bee4df;font-size:14px}
+#ring #call-timer{display:block;font:500 22px/1.6 monospace;color:#77f4d2}
+#ring .call-actions{display:flex;justify-content:center;gap:clamp(18px,6vw,42px);padding-bottom:24px}
+#dm #ring button{position:relative;padding:0;width:58px;height:58px;border-radius:50%;background:#ffffff21;color:white;box-shadow:inset 0 1px 1px #fff3}
+#dm #ring button:focus-visible{outline:3px solid white;outline-offset:4px}
+#dm #ring button:hover{filter:brightness(1.2)}
+#dm #ring button span{position:absolute;top:calc(100% + 7px);color:white;font-size:12px}
+#dm #ring svg{width:25px;height:25px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+#dm #ring #accept{background:#16ac72}
+#dm #ring #end{background:#e53b53}
+#ring #end svg{transform:rotate(135deg)}
+#ring #mute[aria-pressed=false] .slash{display:none}
+#dm #ring #mute[aria-pressed=true]{background:white;color:#17343e}
+#dm #ring #remote:not([controls]){display:none}
+@media(max-width:540px){#dm #ring{width:100vw;max-width:none;height:100dvh;max-height:none;border:0;border-radius:0}#ring .call-body{min-height:100%;padding-bottom:max(40px,env(safe-area-inset-bottom))}}
 #dm #back{display:none}
 @media(max-width:720px){#dm{grid-template-columns:100%;height:72dvh}#dm #back{display:flex}#dm.open aside,#dm:not(.open) .thread{display:none}#dm #compose{gap:3px;margin:6px}}
 </style>
