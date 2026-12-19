@@ -22,11 +22,15 @@ from app.db.session import get_session
 from app.models import (
     Appointment,
     CallHistory,
+    ConversationPreference,
     DirectConversation,
     DirectMessage,
     DoctorProfile,
+    MessageReaction,
+    NotificationEvent,
     PatientProfile,
     User,
+    UserPresence,
     UserRole,
 )
 from app.routers.auth import get_current_user
@@ -46,6 +50,25 @@ class MessageCreate(BaseModel):
 
 class TypingUpdate(BaseModel):
     is_typing: bool = False
+
+
+class ReactionUpdate(BaseModel):
+    reaction: Literal["❤️", "😂", "😮", "😢", "👍", "👏", "🙏"]
+
+
+class MessageEdit(BaseModel):
+    content: str = Field(min_length=1, max_length=4000)
+
+
+class PresenceUpdate(BaseModel):
+    state: Literal["online", "away", "offline"] = "online"
+    hide_last_seen: bool | None = None
+
+
+class PreferenceUpdate(BaseModel):
+    pinned: bool | None = None
+    muted: bool | None = None
+    archived: bool | None = None
 
 
 def _verified(doctor_id):
@@ -129,10 +152,19 @@ def _message_payload(message: DirectMessage) -> dict:
         "sender_id": str(message.sender_id),
         "client_message_id": message.client_message_id,
         "content": message.content,
+        "reply_to_id": message.reply_to_id,
+        "edited_at": message.edited_at,
+        "deleted_at": message.deleted_at,
+        "file_name": message.file_name,
+        "file_size": message.file_size,
         "media_type": message.media_type,
         "created_at": message.created_at,
         "read_at": message.read_at,
     }
+
+
+def _other_participant(conversation: DirectConversation, user_id: UUID) -> UUID:
+    return conversation.patient_id if user_id == conversation.doctor_id else conversation.doctor_id
 
 
 @router.get("/contacts")
@@ -302,6 +334,200 @@ def list_messages(
     }
 
 
+@router.get("/conversations/{conversation_id}/search")
+def search_messages(
+    conversation_id: UUID,
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_session)],
+    q: str = Query(min_length=1, max_length=120),
+    limit: int = Query(default=50, ge=1, le=100),
+):
+    conversation = _conversation_for_user(session, user, conversation_id)
+    rows = session.scalars(
+        select(DirectMessage)
+        .where(
+            DirectMessage.conversation_id == conversation.id,
+            DirectMessage.deleted_at.is_(None),
+            DirectMessage.content.ilike(f"%{q}%"),
+        )
+        .order_by(DirectMessage.created_at.desc())
+        .limit(limit)
+    ).all()
+    return [_message_payload(row) for row in rows]
+
+
+@router.put("/conversations/{conversation_id}/messages/{message_id}")
+def edit_message(
+    conversation_id: UUID,
+    message_id: UUID,
+    data: MessageEdit,
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_session)],
+):
+    conversation = _conversation_for_user(session, user, conversation_id)
+    message = session.scalar(
+        select(DirectMessage).where(
+            DirectMessage.id == message_id,
+            DirectMessage.conversation_id == conversation.id,
+            DirectMessage.sender_id == user.id,
+            DirectMessage.deleted_at.is_(None),
+        )
+    )
+    if message is None:
+        raise HTTPException(404, "Message not found")
+    message.content = data.content.strip()
+    message.edited_at = datetime.now(UTC)
+    session.commit()
+    return _message_payload(message)
+
+
+@router.delete("/conversations/{conversation_id}/messages/{message_id}")
+def delete_message(
+    conversation_id: UUID,
+    message_id: UUID,
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_session)],
+):
+    conversation = _conversation_for_user(session, user, conversation_id)
+    message = session.scalar(
+        select(DirectMessage).where(
+            DirectMessage.id == message_id,
+            DirectMessage.conversation_id == conversation.id,
+            DirectMessage.sender_id == user.id,
+            DirectMessage.deleted_at.is_(None),
+        )
+    )
+    if message is None:
+        raise HTTPException(404, "Message not found")
+    message.deleted_at = datetime.now(UTC)
+    message.content = "Message deleted"
+    message.media = None
+    session.commit()
+    return {"deleted": True}
+
+
+@router.put("/conversations/{conversation_id}/messages/{message_id}/reaction")
+def react_message(
+    conversation_id: UUID,
+    message_id: UUID,
+    data: ReactionUpdate,
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_session)],
+):
+    conversation = _conversation_for_user(session, user, conversation_id)
+    message = session.scalar(
+        select(DirectMessage).where(
+            DirectMessage.id == message_id, DirectMessage.conversation_id == conversation.id
+        )
+    )
+    if message is None:
+        raise HTTPException(404, "Message not found")
+    reaction = session.scalar(
+        select(MessageReaction).where(
+            MessageReaction.message_id == message.id, MessageReaction.user_id == user.id
+        )
+    )
+    if reaction is None:
+        reaction = MessageReaction(message_id=message.id, user_id=user.id, reaction=data.reaction)
+        session.add(reaction)
+    elif reaction.reaction == data.reaction:
+        session.delete(reaction)
+    else:
+        reaction.reaction = data.reaction
+    session.commit()
+    rows = session.scalars(
+        select(MessageReaction).where(MessageReaction.message_id == message.id)
+    ).all()
+    return {"reactions": [{"reaction": row.reaction, "user_id": row.user_id} for row in rows]}
+
+
+@router.post("/conversations/{conversation_id}/presence")
+def update_presence(
+    conversation_id: UUID,
+    data: PresenceUpdate,
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_session)],
+):
+    conversation = _conversation_for_user(session, user, conversation_id)
+    presence = session.get(UserPresence, user.id)
+    if presence is None:
+        presence = UserPresence(user_id=user.id)
+        session.add(presence)
+    presence.state = data.state
+    presence.last_seen = datetime.now(UTC)
+    if data.hide_last_seen is not None:
+        presence.hide_last_seen = data.hide_last_seen
+    session.commit()
+    other = session.get(UserPresence, _other_participant(conversation, user.id))
+    if other is None or other.hide_last_seen:
+        return {"state": "offline", "last_seen": None}
+    return {"state": other.state, "last_seen": other.last_seen}
+
+
+@router.get("/notifications")
+def list_notifications(
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_session)],
+    limit: int = Query(default=50, ge=1, le=100),
+):
+    rows = session.scalars(
+        select(NotificationEvent)
+        .where(NotificationEvent.user_id == user.id)
+        .order_by(NotificationEvent.created_at.desc())
+        .limit(limit)
+    ).all()
+    return [
+        {
+            "id": row.id,
+            "kind": row.kind,
+            "conversation_id": row.conversation_id,
+            "message_id": row.message_id,
+            "created_at": row.created_at,
+            "read_at": row.read_at,
+        }
+        for row in rows
+    ]
+
+
+@router.post("/notifications/read")
+def mark_notifications_read(
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_session)],
+):
+    changed = (
+        session.query(NotificationEvent)
+        .filter(NotificationEvent.user_id == user.id, NotificationEvent.read_at.is_(None))
+        .update({NotificationEvent.read_at: datetime.now(UTC)}, synchronize_session=False)
+    )
+    session.commit()
+    return {"marked_read": changed}
+
+
+@router.put("/conversations/{conversation_id}/preferences")
+def update_conversation_preferences(
+    conversation_id: UUID,
+    data: PreferenceUpdate,
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_session)],
+):
+    conversation = _conversation_for_user(session, user, conversation_id)
+    preference = session.scalar(
+        select(ConversationPreference).where(
+            ConversationPreference.conversation_id == conversation.id,
+            ConversationPreference.user_id == user.id,
+        )
+    )
+    if preference is None:
+        preference = ConversationPreference(conversation_id=conversation.id, user_id=user.id)
+        session.add(preference)
+    for field in ("pinned", "muted", "archived"):
+        value = getattr(data, field)
+        if value is not None:
+            setattr(preference, field, value)
+    session.commit()
+    return {"pinned": preference.pinned, "muted": preference.muted, "archived": preference.archived}
+
+
 @router.post("/conversations/{conversation_id}/messages", status_code=201)
 def send_message(
     conversation_id: UUID,
@@ -326,6 +552,14 @@ def send_message(
     )
     session.add(message)
     conversation.updated_at = datetime.now(UTC)
+    session.add(
+        NotificationEvent(
+            user_id=_other_participant(conversation, user.id),
+            kind="new_message",
+            conversation_id=conversation.id,
+            message_id=message.id,
+        )
+    )
     try:
         session.commit()
         session.refresh(message)
@@ -550,7 +784,11 @@ def transition(state, action, actor, now):
         if state:
             raise HTTPException(409, "Call already in progress")
         return dict(
-            id=str(action.id), caller=actor, kind=action.kind, phase="ringing", offer=action.sdp,
+            id=str(action.id),
+            caller=actor,
+            kind=action.kind,
+            phase="ringing",
+            offer=action.sdp,
             expires=now + 45,
         )
     if not state or state["id"] != str(action.id):
@@ -599,9 +837,7 @@ def signal_call(
     state = transition(previous, data, str(user.id), now)
     if data.action == "offer":
         receiver = (
-            conversation.patient_id
-            if user.id == conversation.doctor_id
-            else conversation.doctor_id
+            conversation.patient_id if user.id == conversation.doctor_id else conversation.doctor_id
         )
         history = CallHistory(
             conversation_id=conversation.id,

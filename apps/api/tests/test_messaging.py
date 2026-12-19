@@ -8,7 +8,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
-from app.models import DirectConversation, DirectMessage
+from app.models import DirectConversation, DirectMessage, NotificationEvent
 from app.routers import messaging
 
 
@@ -80,6 +80,7 @@ def test_message_retry_is_idempotent(monkeypatch):
     )
     DirectConversation.__table__.create(engine)
     DirectMessage.__table__.create(engine)
+    NotificationEvent.__table__.create(engine)
     conversation_id, patient_id = uuid4(), uuid4()
     with Session(engine) as session:
         conversation = DirectConversation(

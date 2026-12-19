@@ -1228,3 +1228,11 @@ timeouts, mute and audio-output controls remain intact. Focused backend coverage
 8 passing tests; Astro check, ESLint, 34 frontend tests and production build pass.
 TURN remains optional and unconfigured locally, so restrictive-network relay testing
 requires a configured free/self-hosted relay and two authenticated browser sessions.
+
+Communication continuation: added migration `s2c3d4e5f678` with message reaction,
+reply/edit/delete metadata, presence, notification-event and per-user conversation
+preference storage. Added authorized APIs for message search, reactions, editing,
+soft deletion, presence heartbeats, notification listing/read state and pin/mute/
+archive preferences. Development Alembic check is clean and focused communication
+tests remain 8 passing. The production database is still at `q0a1b2c3d456` because
+Vercel's hidden `DATABASE_URL` cannot be safely retrieved in this workspace.
