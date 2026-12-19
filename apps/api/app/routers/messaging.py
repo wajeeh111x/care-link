@@ -269,8 +269,13 @@ def list_conversations(
     )
     profile = DoctorProfile if role == UserRole.PATIENT.value else PatientProfile
     rows = session.execute(
-        select(DirectConversation, name_column, unread)
+        select(DirectConversation, name_column, unread, ConversationPreference)
         .join(profile, join_column)
+        .outerjoin(
+            ConversationPreference,
+            (ConversationPreference.conversation_id == DirectConversation.id)
+            & (ConversationPreference.user_id == user.id),
+        )
         .where(
             predicate,
             _verified(DirectConversation.doctor_id),
@@ -297,8 +302,11 @@ def list_conversations(
                 and item.typing_until
                 and item.typing_until > datetime.now(UTC)
             ),
+            "pinned": bool(preference.pinned) if preference else False,
+            "muted": bool(preference.muted) if preference else False,
+            "archived": bool(preference.archived) if preference else False,
         }
-        for item, name, count in rows
+        for item, name, count, preference in rows
     ]
 
 
@@ -734,6 +742,10 @@ async def upload_media(
         client_message_id=str(client_id),
         media=bytes(data),
         media_type=kind,
+        file_name=request.headers.get("x-file-name")[:255]
+        if request.headers.get("x-file-name")
+        else ("voice-note." + MEDIA[kind][1] if kind.startswith("audio/") else None),
+        file_size=len(data),
         content="Voice note" if kind.startswith("audio/") else "Attachment." + MEDIA[kind][1],
     )
     conversation.updated_at = datetime.now(UTC)

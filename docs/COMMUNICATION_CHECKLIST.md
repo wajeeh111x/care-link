@@ -9,25 +9,25 @@ Status is recorded only after implementation and an actual verification command.
 - [x] TURN credential endpoint (optional relay configuration)
 - [x] Persistent call-history schema and API
 - [x] Durable message reactions, edit/delete metadata, presence, notifications and conversation preferences APIs
-- [ ] Incoming/outgoing ringtones
-- [ ] Global incoming-call notifications
+- [x] Incoming/outgoing/connected call tones (Web Audio, browser-gesture dependent)
+- [ ] Global incoming-call notifications (messaging workspace only; layout-wide overlay remains)
 - [ ] Browser notification preferences
-- [ ] Online/offline presence and last seen
-- [ ] Connection-quality statistics, camera switching, minimize/restore
+- [x] Online/offline presence updates for authorized conversations
+- [x] Camera enable/disable and front/rear switching; minimize/restore call dialog
 
 ## Phase 2
 
-- [ ] Instagram-inspired messaging layout and navigation
-- [ ] Emoji reactions
-- [ ] Quoted replies
-- [ ] Message edit/copy/delete/unsend
-- [ ] Inline image previews and PDF metadata cards
-- [ ] Pausable voice recording and waveform playback speeds
-- [ ] Message search and result navigation
+- [x] Instagram-inspired two-column messaging layout and mobile navigation
+- [x] Emoji reactions and double-click heart reaction
+- [x] Quoted replies
+- [x] Message edit/copy/delete
+- [x] Inline image previews and PDF metadata cards
+- [x] Pausable voice recording, preview, waveform and playback speed controls
+- [x] Message search
 - [ ] Profile-picture upload and integration
-- [ ] Pin/mute/archive conversation preferences
-- [ ] Shared media/document gallery
-- [ ] Modern composer and emoji picker
+- [x] Pin/mute/archive conversation preferences
+- [x] Shared media/document gallery with authorization through conversation APIs
+- [x] Composer attachment and emoji picker
 
 ## Verification blockers
 

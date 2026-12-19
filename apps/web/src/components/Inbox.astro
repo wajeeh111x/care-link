@@ -13,6 +13,8 @@
       <input id="search-messages" type="search" placeholder="Search messages" aria-label="Search messages" hidden/>
       <button id="pin-chat" hidden type="button" aria-label="Pin conversation" title="Pin conversation">☆</button>
       <button id="mute-chat" hidden type="button" aria-label="Mute conversation" title="Mute conversation">◌</button>
+      <button id="details" hidden type="button" aria-label="Conversation details" title="Shared media and documents">ⓘ</button>
+      <button id="archive-chat" hidden type="button" aria-label="Archive conversation" title="Archive conversation">▣</button>
       <button id="phone" disabled aria-label="Start voice call" title="Voice call"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 3h4l2 5-3 2q2 4 6 6l2-3 5 2v4q0 3-5 2Q4 17 3 7q-1-4 2-4Z"/></svg></button>
       <button id="camera" disabled aria-label="Start video call" title="Video call"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="12" height="12" rx="2"/><path d="m15 10 6-3v10l-6-3z"/></svg></button>
     </div>
@@ -20,6 +22,7 @@
     <div id="notice" role="status"></div>
     <form id="compose" hidden>
       <div id="reply-preview" hidden></div>
+      <div id="recording-bar" hidden><span id="recording-state">Recording</span><time id="recording-time">00:00</time><canvas id="recording-wave" width="180" height="28"></canvas><audio id="recording-preview" controls preload="metadata" hidden></audio><select id="recording-speed" aria-label="Playback speed"><option value="1">1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select><button id="pause-recording" type="button">Pause</button><button id="cancel-recording" type="button">Cancel</button><button id="send-recording" type="button">Send</button></div>
       <input id="file" type="file" accept="image/png,image/jpeg,application/pdf" hidden/>
       <button type="button" id="attach" aria-label="Attach a photo or PDF" title="Photo or PDF up to 3 MB">+</button>
       <button type="button" id="emoji" aria-label="Emoji picker" title="Add emoji">☺</button>
@@ -50,6 +53,9 @@
           <svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/><path class="slash" d="M3 3l18 18"/></svg>
           <span id="mute-caption">Mute</span>
         </button>
+        <button type="button" id="camera-toggle" hidden aria-pressed="true"><span>Camera</span></button>
+        <button type="button" id="switch-camera" hidden><span>Switch</span></button>
+        <button type="button" id="minimize-call" hidden><span>Minimize</span></button>
         <button type="button" id="end">
           <svg viewBox="0 0 24 24"><path d="M5 3h4l2 5-3 2q2 4 6 6l2-3 5 2v4q0 3-5 2Q4 17 3 7q-1-4 2-4Z"/></svg>
           <span id="end-caption">Decline</span>
@@ -62,6 +68,7 @@
     </div>
   </dialog>
   <dialog id="image-viewer" aria-label="Image preview"><button id="close-image" type="button">×</button><img id="full-image" alt="Shared image"/></dialog>
+  <dialog id="conversation-details" aria-label="Conversation details"><button id="close-details" type="button">×</button><h2 id="details-title">Conversation details</h2><div class="detail-tabs"><button id="media-tab" class="active" type="button">Media</button><button id="documents-tab" type="button">Documents</button></div><div id="shared-gallery"></div></dialog>
 </section>
 <script src="../scripts/messaging.ts"></script>
 <style is:global>
@@ -94,6 +101,8 @@
 #dm #compose{margin:12px;padding:6px;background:#161f30;border:1px solid #344158;border-radius:25px}
 #dm #reply-preview{position:absolute;bottom:100%;left:0;right:0;padding:8px 14px;background:#1d2a3c;border-radius:12px 12px 0 0;color:#b9d5ff;font-size:.82rem}
 #dm #compose{position:relative}
+#dm #recording-bar{position:absolute;left:0;right:0;bottom:calc(100% + 8px);display:flex;align-items:center;gap:8px;padding:10px 12px;background:#182235;border:1px solid #3b5a83;border-radius:16px;z-index:3;box-shadow:0 12px 35px #0008}#dm #recording-bar canvas{flex:1;min-width:80px;height:28px;background:#0c1422;border-radius:8px}#dm #recording-bar audio{width:min(180px,28vw);height:30px}#dm #recording-bar select{background:#0d1727;color:#edf6ff;border:1px solid #3b526e;border-radius:8px;padding:7px}#dm #recording-bar button{min-height:32px;min-width:auto;padding:6px 10px}#dm #recording-bar #send-recording{background:#55e5d5;color:#091c26}
+#dm #conversation-details{width:min(720px,94vw);max-height:86dvh;overflow:auto;border:1px solid #314662;border-radius:22px;background:#101925;color:#eff6ff;padding:22px;box-shadow:0 24px 90px #000b}#dm #conversation-details::backdrop{background:#02070dcc;backdrop-filter:blur(9px)}#dm #close-details{float:right;background:#273b55}#dm .detail-tabs{display:flex;gap:8px;border-bottom:1px solid #ffffff16;margin:18px 0 14px;padding-bottom:10px}#dm .detail-tabs button.active{background:#2868c7}#dm #shared-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px}#dm #shared-gallery .gallery-item{display:flex;flex-direction:column;gap:6px;padding:10px;background:#172233;border:1px solid #ffffff12;border-radius:14px;min-width:0}#dm #shared-gallery img{width:100%;height:120px;object-fit:cover;cursor:zoom-in}#dm #shared-gallery .gallery-item button{border-radius:10px;min-width:0;justify-content:flex-start;text-align:left;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#dm #shared-gallery small{overflow-wrap:anywhere}
 #dm #emoji-picker{position:absolute;bottom:100%;left:8px;background:#182235;border:1px solid #ffffff1c;border-radius:12px;padding:8px;display:flex;flex-wrap:wrap;gap:4px;max-width:220px;z-index:4}#dm #emoji-picker button{min-width:32px;min-height:32px;padding:3px;background:#ffffff0b}
 #dm .date-separator{text-align:center;color:#7f92aa;font-size:.72rem;margin:16px auto 8px}
 #dm #call-history{overflow:auto;padding:10px}.call-row{padding:11px;border-bottom:1px solid #ffffff10;color:#c8d6e8}.call-row small{display:block}.call-row.missed{color:#ff8f9d}
@@ -103,6 +112,7 @@
 #dm .send,#dm #accept{background:#55e5d5;color:#091c26}
 #dm #ring{margin:auto;padding:0;width:min(410px,94vw);max-height:94dvh;overflow:auto;border:1px solid #ffffff24;border-radius:30px;color:white;background:radial-gradient(ellipse at 50% 22%,#16635f 0%,#103637 40%,#09171e 82%);box-shadow:0 32px 100px #0009}
 #dm #ring::backdrop{background:#02080ed9;backdrop-filter:blur(12px)}
+#dm #ring.minimized{position:fixed;right:18px;bottom:18px;margin:0;width:220px;height:auto;border-radius:16px;z-index:20}#dm #ring.minimized .call-body{min-height:0;padding:12px;gap:6px}#dm #ring.minimized .call-person{display:flex;align-items:center;gap:8px}#dm #ring.minimized .call-actions{gap:4px}#dm #ring.minimized .call-actions button:not(#end){display:none}
 #ring .call-body{display:flex;flex-direction:column;align-items:center;text-align:center;min-height:min(570px,90dvh);padding:32px 14px 38px;gap:14px}
 #ring .call-brand{font-size:11px;letter-spacing:.16em;color:#c4ede7;font-weight:700}
 #ring .call-brand span{color:#52efc5;font-size:18px;vertical-align:middle}

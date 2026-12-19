@@ -10,10 +10,13 @@ export function calls(say:(s:string)=>void){
   const remoteVideo=get("remote-video") as HTMLVideoElement;
   let active:Active|undefined;
   const timer=get("call-timer"), output=get("output"), hint=get("call-hint");
+  const cameraToggle=get("camera-toggle"), switchCamera=get("switch-camera"), minimize=get("minimize-call");
   let clock:number|undefined;
-  let deadline:number|undefined;
+  let deadline:number|undefined, ringtone:number|undefined;
+  function tone(frequency:number,duration=420){try{const context=new AudioContext();const oscillator=context.createOscillator();const gain=context.createGain();oscillator.frequency.value=frequency;gain.gain.value=.035;oscillator.connect(gain).connect(context.destination);oscillator.start();oscillator.stop(context.currentTime+duration/1000);oscillator.onended=()=>void context.close()}catch{}}
+  function ringTone(){window.clearInterval(ringtone);tone(660);ringtone=window.setInterval(()=>tone(660),1200)}
   function limit(a:Active,seconds:number,message:string){
-    window.clearTimeout(deadline);
+    window.clearTimeout(deadline);window.clearInterval(ringtone);
     deadline=window.setTimeout(()=>{
       if(active===a){stop();say(message)}
     },seconds*1000);
@@ -32,6 +35,7 @@ export function calls(say:(s:string)=>void){
     get("mute-caption").textContent=value?"Unmute":"Mute";
   }
   ring.oncancel=event=>{event.preventDefault();stop()};
+  ring.onclick=event=>{if(ring.classList.contains("minimized")&&event.target===ring){ring.classList.remove("minimized");ring.showModal()}};
   output.onclick=async()=>{
     const devices=navigator.mediaDevices as MediaDevices & {selectAudioOutput?:()=>Promise<MediaDeviceInfo>};
     const player=audio as HTMLAudioElement & {setSinkId?:(id:string)=>Promise<void>};
@@ -56,12 +60,13 @@ export function calls(say:(s:string)=>void){
     if(notify&&a.sent)void signal(a,"end").catch(()=>{});
   }
   function show(a:Active,incoming:boolean){
-    active=a;accept.hidden=!incoming;mute.hidden=true;output.hidden=true;
+    active=a;accept.hidden=!incoming;mute.hidden=true;output.hidden=true;cameraToggle.hidden=a.kind!=="video";switchCamera.hidden=a.kind!=="video";minimize.hidden=false;
     ring.classList.remove("connected");timer.hidden=true;hint.textContent="";
     get("call-name").textContent=a.name;
     get("call-avatar").textContent=a.name.replace(/^Dr\.?\s+/i,"").trim().split(/\s+/).slice(0,2).map(word=>word[0]).join("").toUpperCase();
     get("end-caption").textContent=incoming?"Decline":"End";setMuted(false);
     label.textContent=incoming?`Incoming ${a.kind} call`:`Calling…`;
+    if(incoming)ringTone();
     ring.showModal();
     (incoming?accept:end).focus();
   }
@@ -72,7 +77,7 @@ export function calls(say:(s:string)=>void){
     try{
       const local=await navigator.mediaDevices.getUserMedia({audio:true,video:a.kind==="video"});
       if(active!==a){local.getTracks().forEach(t=>t.stop());return}
-      a.stream=local;
+      a.stream=local;window.clearInterval(ringtone);tone(880,180);
       if(a.kind==="video"){
         localVideo.hidden=false;localVideo.srcObject=local;
         ring.classList.add("video-call");
@@ -97,7 +102,7 @@ export function calls(say:(s:string)=>void){
       };
       pc.onconnectionstatechange=()=>{
         if(active!==a)return;
-        if(pc.connectionState==="connected"){window.clearTimeout(deadline);hint.textContent="";label.textContent="On call";mute.hidden=false;output.hidden=false;
+        if(pc.connectionState==="connected"){window.clearTimeout(deadline);hint.textContent="Good connection";label.textContent="On call";mute.hidden=false;output.hidden=false;
           ring.classList.add("connected");startClock()}
         if(pc.connectionState==="disconnected"){label.textContent="Reconnecting…";limit(a,15,failure)}
         if(pc.connectionState==="failed"){stop();say(failure)}
@@ -129,6 +134,10 @@ export function calls(say:(s:string)=>void){
   }
   end.onclick=()=>stop();
   mute.onclick=()=>{const track=active?.stream?.getAudioTracks()[0];if(track){track.enabled=!track.enabled;setMuted(!track.enabled)}};
+  cameraToggle.onclick=()=>{const track=active?.stream?.getVideoTracks()[0];if(track){track.enabled=!track.enabled;cameraToggle.setAttribute("aria-pressed",String(track.enabled));cameraToggle.querySelector("span")!.textContent=track.enabled?"Camera":"Camera off"}};
+  let facing:"user"|"environment"="user";
+  switchCamera.onclick=async()=>{const track=active?.stream?.getVideoTracks()[0];if(!track)return;facing=facing==="user"?"environment":"user";try{await track.applyConstraints({facingMode:facing});hint.textContent=facing==="user"?"Front camera":"Rear camera"}catch{hint.textContent="Camera switch unavailable"}};
+  minimize.onclick=()=>{ring.close();ring.classList.add("minimized")};
   return {
     stop,busy:()=>!!active,
     async start(thread:string,name:string,kind:"audio"|"video"="audio"){
