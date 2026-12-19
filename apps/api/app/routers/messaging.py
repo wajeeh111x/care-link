@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from app.db.session import get_session
@@ -574,6 +574,19 @@ def send_message(
         if existing is None:
             raise HTTPException(409, "Unable to save message") from None
         message = existing
+    except OperationalError:
+        # Keep the additive notification rollout backward-compatible while an
+        # older deployment is awaiting migration; the message remains durable.
+        session.rollback()
+        message = DirectMessage(
+            conversation_id=conversation.id,
+            sender_id=user.id,
+            client_message_id=data.client_message_id,
+            content=data.content.strip(),
+        )
+        session.add(message)
+        session.commit()
+        session.refresh(message)
     return _message_payload(message)
 
 
