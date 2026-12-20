@@ -93,6 +93,7 @@ class CallHistory(Base):
     __table_args__ = (
         Index("ix_call_history_conversation_started", "conversation_id", "started_at"),
         Index("ix_call_history_caller_started", "caller_id", "started_at"),
+        Index("ix_call_history_receiver_status_started", "receiver_id", "status", "started_at"),
     )
 
     id: Mapped[UUID] = mapped_column(

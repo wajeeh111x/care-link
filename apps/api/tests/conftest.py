@@ -46,6 +46,7 @@ def registration_engine():
     assert make_url(settings.database_url.get_secret_value()).database != "carelink_test"
     engine = build_engine(url)
     schema = "phase22_" + uuid4().hex
+    initialized = False
     try:
         with engine.begin() as connection:
             assert connection.connection.driver_connection.pgconn.ssl_in_use
@@ -54,6 +55,7 @@ def registration_engine():
             config = Config(str(Settings.model_config["env_file"].parent / "apps/api/alembic.ini"))
             config.attributes["connection"] = connection
             command.upgrade(config, "head")
+        initialized = True
 
         # Committed isolated schema permits real multi-connection commit/race tests.
         @event.listens_for(engine, "checkout")
@@ -64,6 +66,9 @@ def registration_engine():
 
         yield engine
     finally:
-        with engine.begin() as connection:
-            connection.execute(text("DROP SCHEMA IF EXISTS " + schema + " CASCADE"))
-        engine.dispose()
+        try:
+            if initialized:
+                with engine.begin() as connection:
+                    connection.execute(text("DROP SCHEMA IF EXISTS " + schema + " CASCADE"))
+        finally:
+            engine.dispose()

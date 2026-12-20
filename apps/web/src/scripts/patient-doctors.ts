@@ -1,4 +1,5 @@
 import { publicApiRequest } from "../lib/auth";
+import { showAvatar } from "../lib/avatar";
 import type { DoctorDirectory, PublicDoctor } from "../lib/doctors";
 
 type Specialty = { slug: string; name: string; description: string; icon: string; verified_doctor_count: number };
@@ -50,8 +51,12 @@ function renderCategories(items: Specialty[]) {
 }
 function renderDoctors(data: DoctorDirectory) {
   categories.hidden = true; results.hidden = false; back.hidden = false;
-  results.innerHTML = data.items.map((doctor: PublicDoctor) => `<article class="doctor-card"><div class="doctor-top"><span class="doctor-avatar">${esc(initials(doctor.full_name))}</span><div><h2>${esc(doctor.full_name)}</h2><p>${esc(doctor.specialization ?? "Specialist")} · ${esc(doctor.city ?? "Location unavailable")}</p></div></div><span class="badge">✓ Verified</span><p>${esc(doctor.qualifications ?? "Qualifications not provided")}</p><p>${doctor.experience_years} years · PKR ${esc(doctor.fee)} · ★ ${esc(doctor.rating_avg)} (${doctor.rating_count})</p><p>${esc(doctor.consultation_types.join(" · ") || "Consultation type unavailable")}</p><div class="doctor-actions"><a class="button secondary" href="/patient/doctors/${encodeURIComponent(doctor.user_id)}">View profile</a><a class="button" href="/patient/doctors/${encodeURIComponent(doctor.user_id)}">Book appointment</a></div></article>`).join("");
+  results.innerHTML = data.items.map((doctor: PublicDoctor) => `<article class="doctor-card"><div class="doctor-top"><span data-doctor-avatar="${esc(doctor.user_id)}" class="doctor-avatar">${esc(initials(doctor.full_name))}</span><div><h2>${esc(doctor.full_name)}</h2><p>${esc(doctor.specialization ?? "Specialist")} · ${esc(doctor.city ?? "Location unavailable")}</p></div></div><span class="badge">✓ Verified</span><p>${esc(doctor.qualifications ?? "Qualifications not provided")}</p><p>${doctor.experience_years} years · PKR ${esc(doctor.fee)} · ★ ${esc(doctor.rating_avg)} (${doctor.rating_count})</p><p>${esc(doctor.consultation_types.join(" · ") || "Consultation type unavailable")}</p><div class="doctor-actions"><a class="button secondary" href="/patient/doctors/${encodeURIComponent(doctor.user_id)}">View profile</a><a class="button" href="/patient/doctors/${encodeURIComponent(doctor.user_id)}">Book appointment</a></div></article>`).join("");
   pages.innerHTML = `${data.page > 1 ? `<button class="secondary" type="button" id="prev">Previous</button>` : ""}${data.page * data.page_size < data.total ? `<button type="button" id="next">Next</button>` : ""}`;
+  results.querySelectorAll<HTMLElement>("[data-doctor-avatar]").forEach((node, index) => {
+    const doctor = data.items[index];
+    if (doctor) void showAvatar(node, doctor.user_id, doctor.full_name);
+  });
   status.textContent = `${data.total} verified doctor${data.total === 1 ? "" : "s"}`;
 }
 async function loadCategories() { status.textContent = "Loading specialties…"; try { renderCategories(await publicApiRequest<Specialty[]>("/specialties")); status.textContent = "Choose a specialty to explore verified doctors."; } catch { status.textContent = "Unable to load specialties."; categories.innerHTML = `<button type="button" id="retry" class="secondary">Retry</button>`; } }

@@ -1,6 +1,7 @@
 import { appointmentActionReason, appointmentActions, generatePreVisitSummary, listAppointments, transition, type Appointment, type AppointmentAction } from '../lib/appointments';
 import { type SoapReport, type SignedSoap, addSoapAddendum, generateSoapDraft, getDoctorSoap, signSoap, updateSoap } from '../lib/soap';
 import { calendarHours, moveCalendarDate, monthGridDates, weekDates, type CalendarView } from '../lib/calendar';
+import { showAvatar } from '../lib/avatar';
 function renderSoap(
   editor: HTMLElement, trigger: HTMLButtonElement, report: SoapReport,
   addenda: SignedSoap['addenda'], narrative?: string | null,
@@ -200,6 +201,10 @@ async function openAppointment(item: Appointment): Promise<void> {
   const soap = item.status === 'completed' ? existingSoap ? `<button type="button" class="btn-primary" data-view-soap="${item.id}">${existingSoap.report.status === 'signed' ? 'View signed SOAP report' : 'View/Edit SOAP draft'}</button><div id="soap-editor" class="glass-panel" hidden></div>` : `<button type="button" class="btn-primary" data-soap="${item.id}">Generate AI SOAP draft</button><div id="soap-editor" class="glass-panel" hidden></div>` : '';
   actions.innerHTML = `<a class="button secondary" href="/doctor/patient-records?patient_id=${encodeURIComponent(item.patient_id)}&appointment_id=${encodeURIComponent(item.id)}">View patient records</a><button type="button" class="btn-primary" data-summary="${item.id}">Generate AI pre-visit summary</button><div id="previsit-summary" class="glass-panel" hidden></div>${soap}${unavailable}` + permitted.map((action) => `<button type="button" class="${action === 'cancel' ? 'btn-secondary' : 'btn-primary'}" data-action="${action}" data-id="${item.id}">${action.replace('-', ' ')}</button>`).join('');
   dialog.showModal();
+  const avatar = document.createElement("span");
+  avatar.setAttribute("aria-hidden", "true");
+  detail.prepend(avatar);
+  void showAvatar(avatar, item.patient_id, "Patient");
 }
 
 async function load(): Promise<void> {

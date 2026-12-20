@@ -4,6 +4,7 @@ import {
   type Appointment,
 } from "../lib/appointments";
 import { ApiError, apiRequest, initializeProtectedSession } from "../lib/auth";
+import { showAvatar } from "../lib/avatar";
 
 const root = document.querySelector<HTMLElement>("#appointments")!;
 const feedback = document.querySelector<HTMLElement>("#feedback")!;
@@ -97,7 +98,10 @@ function card(a: Appointment) {
   const info = document.createElement("p");
   info.textContent =
     a.status.replaceAll("_", " ") + " · " + a.consultation_type;
-  el.append(date, info);
+  const avatar = document.createElement("span");
+  avatar.setAttribute("aria-hidden", "true");
+  el.append(avatar, date, info);
+  queueMicrotask(() => void showAvatar(avatar, a.doctor_id, "Dr"));
   if (a.status === "completed") {
     const link = document.createElement("a");
     link.href = "/patient/records#signed-soap";

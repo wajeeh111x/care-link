@@ -18,6 +18,7 @@ from app.routers.appointments import router as appointments_router
 from app.routers.auth import router as auth_router
 from app.routers.availability import router as availability_router
 from app.routers.chat import router as chat_router
+from app.routers.communication_settings import router as communication_settings_router
 from app.routers.doctors import router as doctors_router
 from app.routers.health import router as health_router
 from app.routers.medical_models import router as medical_models_router
@@ -104,7 +105,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_credentials=True,
-        allow_methods=["GET", "POST", "PATCH", "DELETE"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
         allow_headers=["Accept", "Content-Type", "Authorization"],
     )
     for router in (
@@ -122,6 +123,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         chat_router,
         medical_models_router,
         messaging_router,
+        communication_settings_router,
         previsit_router,
         soap_router,
         reports_router,

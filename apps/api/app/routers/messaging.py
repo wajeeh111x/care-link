@@ -14,7 +14,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
@@ -257,6 +257,7 @@ def list_conversations(
         join_column = DirectConversation.patient_id == PatientProfile.user_id
     else:
         raise HTTPException(403, "Messaging is limited to patients and doctors")
+    _record_missed_calls(session, user.id)
     unread = (
         select(func.count(DirectMessage.id))
         .where(
@@ -479,8 +480,13 @@ def list_notifications(
     session: Annotated[Session, Depends(get_session)],
     limit: int = Query(default=50, ge=1, le=100),
 ):
-    rows = session.scalars(
-        select(NotificationEvent)
+    rows = session.execute(
+        select(NotificationEvent, ConversationPreference.muted)
+        .outerjoin(
+            ConversationPreference,
+            (ConversationPreference.conversation_id == NotificationEvent.conversation_id)
+            & (ConversationPreference.user_id == user.id),
+        )
         .where(NotificationEvent.user_id == user.id)
         .order_by(NotificationEvent.created_at.desc())
         .limit(limit)
@@ -493,8 +499,9 @@ def list_notifications(
             "message_id": row.message_id,
             "created_at": row.created_at,
             "read_at": row.read_at,
+            "muted": bool(muted),
         }
-        for row in rows
+        for row, muted in rows
     ]
 
 
@@ -552,6 +559,8 @@ def send_message(
         )
     )
     if existing is not None:
+        if existing.sender_id != user.id:
+            raise HTTPException(409, "Message identifier already in use")
         return _message_payload(existing)
     if data.reply_to_id is not None and session.scalar(
         select(DirectMessage.id).where(
@@ -590,6 +599,8 @@ def send_message(
         )
         if existing is None:
             raise HTTPException(409, "Unable to save message") from None
+        if existing.sender_id != user.id:
+            raise HTTPException(409, "Message identifier already in use") from None
         message = existing
     except OperationalError:
         # Keep the additive notification rollout backward-compatible while an
@@ -891,7 +902,11 @@ def signal_call(
                 history.answered_at = datetime.now(UTC)
             elif data.action == "end":
                 history.ended_at = datetime.now(UTC)
-                history.status = "completed" if history.answered_at else "cancelled"
+                history.status = (
+                    "completed" if history.answered_at
+                    else "declined" if user.id == history.receiver_id
+                    else "cancelled"
+                )
                 if history.answered_at:
                     history.duration_seconds = max(
                         0, int((history.ended_at - history.answered_at).total_seconds())
@@ -899,6 +914,26 @@ def signal_call(
     conversation.call_state = state
     session.commit()
     return call_summary(state)
+
+
+def _record_missed_calls(session: Session, user_id: UUID):
+    now = datetime.now(UTC)
+    missed = session.execute(
+        update(CallHistory)
+        .where(
+            CallHistory.receiver_id == user_id,
+            CallHistory.status == "ringing",
+            CallHistory.started_at <= now - timedelta(seconds=45),
+        )
+        .values(status="missed", ended_at=now)
+        .returning(CallHistory.conversation_id)
+    ).scalars().all()
+    for conversation_id in missed:
+        session.add(NotificationEvent(
+            user_id=user_id, kind="missed_call", conversation_id=conversation_id
+        ))
+    if missed:
+        session.commit()
 
 
 @router.get("/conversations/{conversation_id}/call")

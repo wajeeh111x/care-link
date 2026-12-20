@@ -23,7 +23,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -88,6 +88,16 @@ class User(Base):
 
     def __repr__(self):
         return f"User(id={self.id!r})"
+
+
+class CommunicationSettings(Base):
+    __tablename__ = "communication_settings"
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    avatar_key: Mapped[str | None] = mapped_column(String(36))
+    notification_preferences: Mapped[dict | None] = mapped_column(JSONB)
 
 
 class PatientProfile(Base):

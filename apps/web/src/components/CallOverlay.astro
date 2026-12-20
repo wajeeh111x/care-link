@@ -1,0 +1,88 @@
+  <dialog id="ring" aria-labelledby="call-name" aria-describedby="call-label">
+    <div class="call-body">
+      <div class="call-brand"><span aria-hidden="true">✚</span> CARELINK &nbsp; / &nbsp; VOICE CALL</div>
+      <div class="call-person">
+        <div id="call-avatar" aria-hidden="true"></div>
+        <h2 id="call-name"></h2>
+        <div id="call-label" role="status"></div>
+        <time id="call-timer" hidden></time>
+      </div>
+      <audio id="remote" autoplay></audio>
+      <video id="local-video" autoplay muted playsinline hidden></video>
+      <video id="remote-video" autoplay playsinline hidden></video>
+      <div id="call-hint" role="status"></div>
+      <div id="call-quality" role="status" hidden></div>
+      <div class="call-actions">
+        <button type="button" id="output" hidden>
+          <svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8M19 5q7 7 0 14"/></svg>
+          <span>Audio</span>
+        </button>
+        <button type="button" id="mute" hidden aria-pressed="false">
+          <svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/><path class="slash" d="M3 3l18 18"/></svg>
+          <span id="mute-caption">Mute</span>
+        </button>
+        <button type="button" id="camera-toggle" hidden aria-pressed="true"><span>Camera</span></button>
+        <button type="button" id="switch-camera" hidden><span>Switch</span></button>
+        <button type="button" id="minimize-call" hidden><span>Minimize</span></button>
+        <button type="button" id="restore-call" hidden><span>Restore</span></button>
+        <button type="button" id="end">
+          <svg viewBox="0 0 24 24"><path d="M5 3h4l2 5-3 2q2 4 6 6l2-3 5 2v4q0 3-5 2Q4 17 3 7q-1-4 2-4Z"/></svg>
+          <span id="end-caption">Decline</span>
+        </button>
+        <button type="button" id="accept" autofocus>
+          <svg viewBox="0 0 24 24"><path d="M5 3h4l2 5-3 2q2 4 6 6l2-3 5 2v4q0 3-5 2Q4 17 3 7q-1-4 2-4Z"/></svg>
+          <span>Answer</span>
+        </button>
+      </div>
+    </div>
+  </dialog>
+<div id="global-call-notice" role="status"></div>
+<style is:global>
+#ring{margin:auto;padding:0;width:min(410px,94vw);max-height:94dvh;overflow:auto;border:1px solid #ffffff24;border-radius:30px;color:white;background:radial-gradient(ellipse at 50% 22%,#16635f 0%,#103637 40%,#09171e 82%);box-shadow:0 32px 100px #0009}
+#ring::backdrop{background:#02080ed9;backdrop-filter:blur(12px)}
+#ring.minimized{position:fixed;right:18px;bottom:18px;margin:0;width:220px;height:auto;border-radius:16px;z-index:20}#ring.minimized .call-body{min-height:0;padding:12px;gap:6px}#ring.minimized .call-person{display:flex;align-items:center;gap:8px}#ring.minimized .call-actions{gap:4px}#ring.minimized .call-actions button:not(#end, #restore-call){display:none}
+#ring .call-body{display:flex;flex-direction:column;align-items:center;text-align:center;min-height:min(570px,90dvh);padding:32px 14px 38px;gap:14px}
+#ring .call-brand{font-size:11px;letter-spacing:.16em;color:#c4ede7;font-weight:700}
+#ring .call-brand span{color:#52efc5;font-size:18px;vertical-align:middle}
+#ring .call-person{margin:auto;width:100%;padding:35px 0 12px}
+#ring #call-avatar{position:relative;margin:auto;display:grid;place-items:center;width:112px;height:112px;border-radius:50%;font:600 38px/1 system-ui;background:linear-gradient(145deg,#51d9b7,#116a74 75%);box-shadow:inset 0 2px 2px #fff6,0 8px 32px #001a1f66}
+#ring #call-avatar::before,#ring #call-avatar::after{content:"";position:absolute;inset:-10px;border:1px solid #8df9db55;border-radius:50%}
+#ring #call-avatar::after{inset:-22px;opacity:.45}
+@media(prefers-reduced-motion:no-preference){
+#ring:not(.connected) #call-avatar::before,#ring:not(.connected) #call-avatar::after{animation:care-ring 2s infinite ease-out}
+#ring:not(.connected) #call-avatar::after{animation-delay:.65s}
+}
+@keyframes care-ring{from{transform:scale(.94);opacity:.8}to{transform:scale(1.28);opacity:0}}
+#ring h2{font:600 25px/1.25 system-ui;letter-spacing:-.025em;color:white;margin:38px 0 8px;overflow-wrap:anywhere}
+#ring #call-label,#ring #call-hint{color:#bee4df;font-size:14px}
+#ring #call-timer{display:block;font:500 22px/1.6 monospace;color:#77f4d2}
+#ring .call-actions{display:flex;justify-content:center;flex-wrap:wrap;gap:24px 14px;padding-bottom:24px}
+#ring button{position:relative;padding:0;width:58px;height:58px;border-radius:50%;background:#ffffff21;color:white;box-shadow:inset 0 1px 1px #fff3}
+#ring button:focus-visible{outline:3px solid white;outline-offset:4px}
+#ring button:hover{filter:brightness(1.2)}
+#ring button span{position:absolute;top:calc(100% + 7px);color:white;font-size:12px}
+#ring svg{width:25px;height:25px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+#ring #accept{background:#16ac72}
+#ring #end{background:#e53b53}
+#ring #end svg{transform:rotate(135deg)}
+#ring #mute[aria-pressed=false] .slash{display:none}
+#ring #mute[aria-pressed=true]{background:white;color:#17343e}
+#ring #remote:not([controls]){display:none}
+#ring.video-call #remote{display:none}
+#ring video{max-width:100%;border-radius:18px;background:#050a10;object-fit:cover}
+#ring #remote-video{width:min(360px,90vw);aspect-ratio:16/10}
+#ring #local-video{position:absolute;right:22px;top:22px;width:104px;aspect-ratio:16/10;border:2px solid #ffffff88;z-index:2}
+#ring.video-call .call-person{margin:0;padding:18px 0 8px}
+@media(max-width:540px){#ring{width:100vw;max-width:none;height:100dvh;max-height:none;border:0;border-radius:0}#ring .call-body{min-height:100%;padding-bottom:max(40px,env(safe-area-inset-bottom))}}
+#ring [hidden]{display:none!important}
+#ring:not([open]){display:none}
+#ring.minimized{inset:auto 18px 18px auto;max-height:min(400px,60dvh)}
+#ring.minimized #local-video{display:none}
+#ring.minimized #remote-video{max-height:100px}
+#ring.minimized .call-person{padding:0}
+#ring.minimized #call-avatar{display:none}
+#ring.minimized h2{margin:0;font-size:1rem}
+#ring.minimized .call-actions{gap:16px;padding-bottom:22px}
+#ring #call-quality{font-size:.82rem;color:#abf5dd}
+#global-call-notice:not(:empty){position:fixed;bottom:1rem;right:1rem;z-index:55;padding:12px;background:#182235;color:white;border-radius:12px;max-width:90vw}
+</style>

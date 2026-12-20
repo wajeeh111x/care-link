@@ -1,5 +1,6 @@
 import { apiRequest, apiDownload, initializeProtectedSession } from "../lib/auth";
-import { calls } from "./voice-call";
+import { callController as call } from "./global-calls";
+import { showAvatar } from "../lib/avatar";
 
 type Contact = {participant_id:string; name:string; statuses:string[]};
 type Thread = {id:string; participant_id:string; participant_name:string; unread_count:number; typing:boolean; pinned?:boolean; muted?:boolean; archived?:boolean; call:null|{id:string;caller:string;phase:string;kind?:"audio"|"video"}};
@@ -13,14 +14,19 @@ const post=(body:unknown)=>({method:"POST",body:JSON.stringify(body)});
 const base="/messages/conversations";
 let me="", current="", peer="", generation=0, historySize=50, syncing=false;
 let contacts:Contact[]=[], threads:Thread[]=[], last="", priorList="", replying:Msg|undefined, editing:Msg|undefined;
-let recording:MediaRecorder|undefined, recordingTimer=0, recordingStarted=0, capturing=false, recordingStream:MediaStream|undefined, recordingBlob:Blob|undefined, recordingUrl="", waveFrame=0;
+let recording:MediaRecorder|undefined, recordingTimer=0, recordingTick=0, recordingStarted=0,
+  pausedTime=0, pausedAt=0, capturing=false, recordingStream:MediaStream|undefined,
+  recordingBlob:Blob|undefined, recordingUrl="", waveFrame=0, recordingContext:AudioContext|undefined;
 let activeAudio:HTMLAudioElement|undefined;
 const urls=new Set<string>();
 const drafts=new Map<string,string>();
 type Pending={id:string; text:string; file?:Blob; fileName?:string; replyTo?:string};
 const failed=new Map<string,Pending[]>();
-const call=calls(say);
-function release(){for(const url of urls) URL.revokeObjectURL(url);urls.clear()}
+function release(){activeAudio?.pause();activeAudio=undefined;for(const url of urls) URL.revokeObjectURL(url);urls.clear()}
+function trackPlayback(audio:HTMLAudioElement){
+  audio.onplay=()=>{if(activeAudio!==audio)activeAudio?.pause();activeAudio=audio};
+  audio.onended=()=>{if(activeAudio===audio)activeAudio=undefined};
+}
 function button(text:string,run:()=>void){
   const b=document.createElement("button"); b.type="button"; b.textContent=text;b.onclick=run;return b;
 }
@@ -41,7 +47,7 @@ function drawList(){
     const name=document.createElement("strong");name.textContent=(t?.pinned?"★ ":"")+c.name;
     const meta=document.createElement("small");
     meta.textContent=t?.typing?"Typing…":t?.unread_count?String(t.unread_count)+" unread":c.statuses.join(" · ").replaceAll("_"," ");
-    name.append(meta);b.append(icon,name);list.append(b);
+    name.append(meta);b.append(icon,name);list.append(b);void showAvatar(icon,id,c.name);
   }
   const archived=threads.filter(t=>t.archived);
   if(archived.length){const heading=document.createElement("small");heading.textContent="Archived";heading.style.cssText="padding:12px 10px;color:#8ea4bf;text-transform:uppercase;letter-spacing:.12em";list.append(heading);for(const t of archived){const c=contacts.find(x=>x.participant_id===t.participant_id);if(!c)continue;const b=button("▣ "+c.name,()=>void openChat(c));b.dataset.archived="true";list.append(b)}}
@@ -54,7 +60,7 @@ function closeChat(){
   el("who").textContent="Your messages";el("presence").textContent="Choose an appointment contact";say("");el("details").hidden=true;el("archive-chat").hidden=true;drawList();
 }
 async function openChat(c:Contact){
-  if(recording||capturing){say("Finish your voice note first.");return}
+  if(recording||capturing||recordingBlob){say("Finish your voice note first.");return}
   closeChat();const token=generation;
   peer=c.participant_id;root.classList.add("open");el("who").textContent=c.name;drawList();
   try{
@@ -111,7 +117,17 @@ function bubble(m:Msg,id:string){
         const blob=await apiDownload(base+"/"+id+"/media/"+m.id);
         if(!b.isConnected||current!==id)return;
         const url=URL.createObjectURL(blob);urls.add(url);
-        if(blob.type.startsWith("audio/")){if(activeAudio){activeAudio.pause();activeAudio.currentTime=0}const audio=new Audio(url);audio.controls=true;activeAudio=audio;audio.onended=()=>{if(activeAudio===audio)activeAudio=undefined};b.replaceWith(audio);void audio.play().catch(()=>{});}
+        if(blob.type.startsWith("audio/")){
+          const audio=new Audio(url);
+          audio.controls=true;
+          trackPlayback(audio);
+          const speed=document.createElement("select");
+          speed.setAttribute("aria-label","Voice note playback speed");
+          for(const rate of [1,1.5,2]) speed.add(new Option(rate+"×",String(rate)));
+          speed.onchange=()=>{audio.playbackRate=Number(speed.value)};
+          b.replaceWith(audio,speed);
+          void audio.play().catch(()=>{});
+        }
         else if(blob.type.startsWith("image/")){const im=new Image();im.alt="Shared photo";im.src=url;im.onclick=()=>{const viewer=el<HTMLDialogElement>("image-viewer");el<HTMLImageElement>("full-image").src=url;viewer.showModal()};b.replaceWith(im)}
         else{
           const a=document.createElement("a");
@@ -140,7 +156,7 @@ async function openDetails(tab:"media"|"documents"="media"){
   el("details-title").textContent=(el("who").textContent||"Conversation")+" · Shared files";
   gallery.textContent="Loading shared files…";
   try{
-    const data=await apiRequest<{items:Msg[]}>(base+"/"+current+"/messages?page_size=200");
+    const data=await apiRequest<{items:Msg[]}>(base+"/"+current+"/messages?page_size=100");
     const rows=data.items.filter(m=>!!m.media_type&&((tab==="documents"&&m.media_type==="application/pdf")||(tab==="media"&&m.media_type!=="application/pdf")));
     gallery.replaceChildren();
     if(!rows.length){gallery.textContent=tab==="documents"?"No shared documents yet.":"No shared media yet.";}
@@ -190,25 +206,136 @@ el("calls-tab").onclick=async()=>{el("calls-tab").classList.add("active");el("ch
 el("pin-chat").onclick=()=>{if(current)void apiRequest(base+"/"+current+"/preferences",{method:"PUT",body:JSON.stringify({pinned:true})}).then(()=>say("Conversation pinned."))};
 el("mute-chat").onclick=()=>{if(current)void apiRequest(base+"/"+current+"/preferences",{method:"PUT",body:JSON.stringify({muted:true})}).then(()=>say("Notifications muted."))};
 el("archive-chat").onclick=async()=>{if(!current)return;const archived=threads.find(x=>x.id===current)?.archived??false;await apiRequest(base+"/"+current+"/preferences",{method:"PUT",body:JSON.stringify({archived:!archived})}).catch(()=>say(archived?"Unarchive failed.":"Archive failed."));closeChat();await sync()};
-el("back").onclick=()=>{if(!recording&&!capturing)closeChat()};
+el("back").onclick=()=>{if(!recording&&!capturing&&!recordingBlob)closeChat()};
 el("attach").onclick=()=>{const id=current;file.value="";file.onchange=()=>{const f=file.files?.[0];if(f&&current===id)void send(id,{id:crypto.randomUUID(),text:f.name,file:f,fileName:f.name})};file.click()};
-el("phone").onclick=()=>{if(current&&!recording&&!capturing)void call.start(current,el("who").textContent??"","audio")};
-el("camera").onclick=()=>{if(current&&!recording&&!capturing)void call.start(current,el("who").textContent??"","video")};
-function clearRecording(){clearTimeout(recordingTimer);cancelAnimationFrame(waveFrame);recordingStream?.getTracks().forEach(t=>t.stop());recordingStream=undefined;recording=undefined;capturing=false;recordingBlob=undefined;if(recordingUrl){URL.revokeObjectURL(recordingUrl);recordingUrl=""}const bar=el("recording-bar");bar.hidden=true;el("mic").textContent="🎙";el<HTMLButtonElement>("mic").disabled=false;el<HTMLAudioElement>("recording-preview").hidden=true;el<HTMLAudioElement>("recording-preview").removeAttribute("src");}
-function drawWave(analyser?:AnalyserNode){if(!analyser)return;const canvas=el<HTMLCanvasElement>("recording-wave"),ctx=canvas.getContext("2d");if(!ctx)return;const values=new Uint8Array(analyser.fftSize);analyser.getByteTimeDomainData(values);ctx.clearRect(0,0,canvas.width,canvas.height);ctx.strokeStyle="#55e5d5";ctx.lineWidth=2;ctx.beginPath();values.forEach((v,i)=>{const x=i/values.length*canvas.width,y=v/255*canvas.height;if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y)});ctx.stroke();waveFrame=requestAnimationFrame(()=>drawWave(analyser))}
-async function beginRecording(){
-  if(capturing||call.busy()||!current)return;capturing=true;const id=current;
-  try{const mime=["audio/webm","audio/mp4","audio/ogg"].find(t=>MediaRecorder.isTypeSupported(t));if(!mime)throw Error();recordingStream=await navigator.mediaDevices.getUserMedia({audio:true});if(id!==current){clearRecording();return}const rec=new MediaRecorder(recordingStream,{mimeType:mime,audioBitsPerSecond:48000});const chunks:Blob[]=[];rec.ondataavailable=e=>chunks.push(e.data);rec.onstop=()=>{recordingBlob=new Blob(chunks,{type:mime});recordingUrl=URL.createObjectURL(recordingBlob);const preview=el<HTMLAudioElement>("recording-preview");preview.src=recordingUrl;preview.hidden=false;el("recording-state").textContent="Preview";el<HTMLButtonElement>("pause-recording").disabled=true;el<HTMLButtonElement>("mic").disabled=true;clearTimeout(recordingTimer);cancelAnimationFrame(waveFrame);recordingStream?.getTracks().forEach(t=>t.stop());recordingStream=undefined;recording=undefined;capturing=false};rec.start(200);recording=rec;recordingStarted=Date.now();el("recording-bar").hidden=false;el("recording-state").textContent="Recording";el("pause-recording").textContent="Pause";el("mic").textContent="■";const audio=new AudioContext();const source=audio.createMediaStreamSource(recordingStream);const analyser=audio.createAnalyser();analyser.fftSize=64;source.connect(analyser);drawWave(analyser);const tick=()=>{if(recording){const seconds=Math.floor((Date.now()-recordingStarted)/1000);el("recording-time").textContent=`${String(Math.floor(seconds/60)).padStart(2,"0")}:${String(seconds%60).padStart(2,"0")}`;recordingTimer=window.setTimeout(tick,250)}};tick();recordingTimer=window.setTimeout(()=>rec.stop(),60000);
-  }catch{clearRecording();say("Microphone unavailable. Check browser permissions.")}
+el("phone").onclick=()=>{if(current&&!recording&&!capturing)void call.start(current,el("who").textContent??"","audio",peer)};
+el("camera").onclick=()=>{if(current&&!recording&&!capturing)void call.start(current,el("who").textContent??"","video",peer)};
+function releaseRecordingResources(){
+  clearTimeout(recordingTimer);
+  clearInterval(recordingTick);
+  cancelAnimationFrame(waveFrame);
+  recordingStream?.getTracks().forEach(track=>track.stop());
+  recordingStream=undefined;
+  if(recordingContext)void recordingContext.close().catch(()=>{});
+  recordingContext=undefined;
 }
-el("mic").onclick=()=>{if(recording){recording.stop();return}if(recordingBlob)return;void beginRecording()};
-el("pause-recording").onclick=()=>{if(!recording)return;if(recording.state==="recording"){recording.pause();el("recording-state").textContent="Paused";el("pause-recording").textContent="Resume"}else if(recording.state==="paused"){recording.resume();el("recording-state").textContent="Recording";el("pause-recording").textContent="Pause"}};
-el("cancel-recording").onclick=()=>clearRecording();
-el("recording-speed").onchange=()=>{const value=Number((el("recording-speed") as HTMLSelectElement).value);el<HTMLAudioElement>("recording-preview").playbackRate=value};
+function clearRecording(){
+  if(recording){
+    recording.onstop=null;
+    if(recording.state!=="inactive")recording.stop();
+  }
+  recording=undefined;
+  releaseRecordingResources();
+  recordingBlob=undefined;
+  const preview=el<HTMLAudioElement>("recording-preview");
+  preview.pause();
+  preview.removeAttribute("src");
+  preview.hidden=true;
+  if(recordingUrl)URL.revokeObjectURL(recordingUrl);
+  recordingUrl="";
+  el("recording-bar").hidden=true;
+  el<HTMLButtonElement>("mic").disabled=false;
+  el("mic").setAttribute("aria-label","Record voice note");
+}
+function drawWave(analyser:AnalyserNode){
+  const canvas=el<HTMLCanvasElement>("recording-wave"),ctx=canvas.getContext("2d");
+  if(!ctx)return;
+  const values=new Uint8Array(analyser.fftSize);
+  const frame=()=>{
+    if(recording?.state==="recording"){
+      analyser.getByteTimeDomainData(values);
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      ctx.strokeStyle="#55e5d5";
+      ctx.beginPath();
+      values.forEach((value,index)=>ctx.lineTo(index/values.length*canvas.width,value/255*canvas.height));
+      ctx.stroke();
+    }
+    waveFrame=requestAnimationFrame(frame);
+  };
+  frame();
+}
+async function beginRecording(){
+  if(capturing||call.busy()||!current)return;
+  capturing=true;
+  const id=current;
+  try{
+    const mime=["audio/webm","audio/mp4","audio/ogg"].find(type=>MediaRecorder.isTypeSupported(type));
+    if(!mime)throw new Error();
+    recordingStream=await navigator.mediaDevices.getUserMedia({audio:true});
+    if(id!==current||call.busy()){clearRecording();return}
+    const rec=new MediaRecorder(recordingStream,{mimeType:mime,audioBitsPerSecond:48000});
+    const chunks:Blob[]=[];
+    rec.ondataavailable=event=>chunks.push(event.data);
+    rec.onstop=()=>{
+      recording=undefined;
+      releaseRecordingResources();
+      const blob=new Blob(chunks,{type:mime});
+      if(!blob.size||id!==current){clearRecording();return}
+      recordingBlob=blob;
+      recordingUrl=URL.createObjectURL(blob);
+      const preview=el<HTMLAudioElement>("recording-preview");
+      preview.src=recordingUrl;
+      preview.hidden=false;
+      trackPlayback(preview);
+      el("recording-state").textContent="Preview";
+      el<HTMLButtonElement>("pause-recording").disabled=true;
+      el<HTMLButtonElement>("mic").disabled=true;
+      el<HTMLButtonElement>("send-recording").disabled=false;
+    };
+    rec.onerror=()=>{clearRecording();say("Voice recording interrupted.")};
+    rec.start(200);
+    recording=rec;
+    pausedTime=pausedAt=0;
+    recordingStarted=Date.now();
+    el("recording-bar").hidden=false;
+    el("recording-state").textContent="Recording · press microphone to preview";
+    el("pause-recording").textContent="Pause";
+    el<HTMLButtonElement>("pause-recording").disabled=false;
+    el<HTMLButtonElement>("send-recording").disabled=true;
+    el("mic").setAttribute("aria-label","Stop and preview voice note");
+    recordingContext=new AudioContext();
+    const analyser=recordingContext.createAnalyser();
+    analyser.fftSize=256;
+    recordingContext.createMediaStreamSource(recordingStream).connect(analyser);
+    drawWave(analyser);
+    const tick=()=>{
+      const seconds=Math.floor(((pausedAt||Date.now())-recordingStarted-pausedTime)/1000);
+      el("recording-time").textContent=`${String(Math.floor(seconds/60)).padStart(2,"0")}:${String(seconds%60).padStart(2,"0")}`;
+    };
+    tick();
+    recordingTick=window.setInterval(tick,250);
+    recordingTimer=window.setTimeout(()=>{if(rec.state!=="inactive")rec.stop()},60000);
+  }catch{
+    clearRecording();
+    say("Microphone unavailable. Check browser permissions.");
+  }finally{capturing=false}
+}
+el("mic").onclick=()=>{
+  if(recording){if(recording.state!=="inactive")recording.stop();return}
+  if(!recordingBlob)void beginRecording();
+};
+el("pause-recording").onclick=()=>{
+  if(recording?.state==="recording"){
+    recording.pause();
+    pausedAt=Date.now();
+    el("recording-state").textContent="Paused";
+    el("pause-recording").textContent="Resume";
+  }else if(recording?.state==="paused"){
+    recording.resume();
+    pausedTime+=Date.now()-pausedAt;
+    pausedAt=0;
+    el("recording-state").textContent="Recording";
+    el("pause-recording").textContent="Pause";
+  }
+};
+el("cancel-recording").onclick=clearRecording;
+el("recording-speed").onchange=()=>{
+  el<HTMLAudioElement>("recording-preview").playbackRate=Number(el<HTMLSelectElement>("recording-speed").value);
+};
 el("send-recording").onclick=async()=>{if(!recordingBlob||!current)return;const id=current;const blob=recordingBlob;clearRecording();await send(id,{id:crypto.randomUUID(),text:"Voice note",file:blob});el<HTMLButtonElement>("mic").disabled=false};
-let ticks=0;
+let ticks=0, stopped=false;
 async function sync(){
-  if(syncing)return;
+  if(syncing||stopped||(document.hidden&&!call.busy()))return;
   syncing=true;
   try{
     if(!me)me=(await initializeProtectedSession()).id;
@@ -224,5 +351,12 @@ async function sync(){
     el("network").textContent="Up to date";
   }catch{el("network").textContent="Reconnecting…"}finally{syncing=false}
 }
-window.addEventListener("pagehide",()=>{if(current)void apiRequest(base+"/"+current+"/presence",post({state:"offline"})).catch(()=>{});current="";if(recording?.state==="recording")recording.stop();call.stop();release()});
-setInterval(()=>void sync(),3000);void sync();
+const syncTimer=window.setInterval(()=>void sync(),3000);
+window.addEventListener("pagehide",()=>{
+  stopped=true;
+  clearInterval(syncTimer);
+  current="";
+  clearRecording();
+  release();
+});
+void sync();

@@ -1,6 +1,7 @@
 import { initializeProtectedSession, apiRequest } from "../lib/auth";
 import { listAppointments, type Appointment } from "../lib/appointments";
 import { listLinkedPatients } from "../lib/patient-records";
+import { showAvatar } from "../lib/avatar";
 
 const canvas = document.querySelector<HTMLCanvasElement>("#round-heart")!;
 const button = document.querySelector<HTMLButtonElement>("#round-motion")!;
@@ -96,8 +97,11 @@ function render(items: Appointment[]) {
     info.append(name, type);
     const badge = document.createElement("em");
     badge.textContent = a.status.replaceAll("_", " ");
-    row.append(when, info, badge);
+    const avatar = document.createElement("span");
+    avatar.setAttribute("aria-hidden", "true");
+    row.append(avatar, when, info, badge);
     list.append(row);
+    void showAvatar(avatar, a.patient_id, name.textContent);
   }
   totals.textContent =
     visits.length +
