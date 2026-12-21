@@ -46,6 +46,10 @@ class Settings(BaseSettings):
 
     groq_api_key: SecretStr = SecretStr("")
     vision_free_plan_confirmed: bool = False
+    specialist_free_space: str = ""
+    specialist_secret: SecretStr = SecretStr("")
+    fracture_revision: str = ""
+    lesion_revision: str = ""
     llm_provider: Literal["groq"] = "groq"
     llm_base_url: str = "https://api.groq.com/openai/v1"
     llm_model: str = "llama-3.1-8b-instant"

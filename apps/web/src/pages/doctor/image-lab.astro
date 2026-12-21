@@ -25,11 +25,19 @@ import WorkspaceLayout from "../../layouts/WorkspaceLayout.astro";
         <label for="modality">Study type</label>
         <select id="modality"></select>
         <hr/>
-        <small>MODEL CANDIDATE</small>
+        <small>RESEARCH MODEL</small>
         <p id="candidate"></p>
         <p id="state"></p>
-        <p>Preview stays local until you choose Analyze. CareLink sends the image to Groq for a visual description. No diagnosis or chart entry.</p>
+        <p>Images stay local until you run a check. Results are temporary. No diagnosis or chart entry.</p>
         <hr/>
+        <section id="research" hidden>
+          <strong>Specialist experiment</strong>
+          <p id="scope"></p>
+          <label><input id="allow-study" type="checkbox" disabled /> This synthetic image has no identifying details. Send it to the configured Hugging Face Space for research.</label>
+          <button id="study-run" disabled>Run classifier</button>
+          <p role="status" id="scores"></p>
+          <hr/>
+        </section>
         <strong>Appearance check · Qwen 3.8</strong>
         <label><input type="checkbox" id="consent" disabled /> This image is synthetic, contains no personal data or identifying text, and may be sent to Groq.</label>
         <button id="analyze" disabled>Analyze image</button>
@@ -59,11 +67,13 @@ import WorkspaceLayout from "../../layouts/WorkspaceLayout.astro";
 @media(max-width:740px){.grid{grid-template-columns:minmax(0,1fr)}}
 #analyze:disabled{opacity:.55;cursor:not-allowed}
 #result{white-space:pre-line}
-#consent{width:auto;accent-color:#59e4cf}
+#scores{white-space:pre-line;overflow-wrap:anywhere}
+#study-run:disabled{opacity:.55;cursor:not-allowed}
+#allow-study,#consent{width:auto;accent-color:#59e4cf}
 </style>
 <script>
 import {ApiError,apiRequest,initializeProtectedSession} from "../../lib/auth";
-type Entry = {name:string; modality:string; task:string; available:boolean};
+type Entry = {name:string; modality:string; task:string; available:boolean; research_model?:string; research_configured?:boolean};
 const desk=document.querySelector<HTMLElement>("#desk")!;
 const notice=document.querySelector<HTMLElement>("#notice")!;
 const retry=document.querySelector<HTMLButtonElement>("#retry")!;
@@ -80,6 +90,40 @@ let pending:AbortController|null=null;
 const analyze=document.querySelector<HTMLButtonElement>("#analyze")!;
 const consent=document.querySelector<HTMLInputElement>("#consent")!;
 const result=document.querySelector<HTMLElement>("#result")!;
+const research=document.querySelector<HTMLElement>("#research")!;
+const permit=document.querySelector<HTMLInputElement>("#allow-study")!;
+const run=document.querySelector<HTMLButtonElement>("#study-run")!;
+const scores=document.querySelector<HTMLElement>("#scores")!;
+let study:AbortController|null=null;
+permit.onchange=()=>{run.disabled=!selected||!permit.checked||!!study;};
+run.onclick=async()=>{
+  if(research.hidden||!selected||!permit.checked||study)return;
+  const controller=new AbortController();
+  study=controller;
+  const timeout=window.setTimeout(()=>controller.abort(),55000);
+  const body=new FormData();
+  body.append("image",selected,"synthetic");
+  body.append("modality",select.value);
+  body.append("consent","synthetic-research");
+  permit.disabled=run.disabled=true;
+  scores.textContent="Waiting for the research model…";
+  try{
+    const data=await apiRequest<{model:string;revision:string;scores:Record<string,number>}>(
+      "/medical-models/specialist",{method:"POST",body,signal:controller.signal});
+    if(study!==controller)return;
+    const rows=Object.entries(data.scores).sort((a,b)=>b[1]-a[1])
+      .map(([label,value])=>label+" · "+(value*100).toFixed(1)+"%");
+    scores.textContent=["Research only · Doctor review required",
+      "Model scores are not disease probabilities.",...rows,
+      data.model+" @ "+data.revision.slice(0,10)].join("\n");
+  }catch(error){
+    if(study===controller)scores.textContent=error instanceof ApiError && error.status===429
+      ?"Request limit reached. Wait before retrying.":"Classifier unavailable. No result generated.";
+  }finally{
+    window.clearTimeout(timeout);
+    if(study===controller){study=null;permit.checked=false;permit.disabled=false;}
+  }
+};
 consent.onchange=()=>{analyze.disabled=!selected||!consent.checked||!!pending;};
 analyze.onclick=async()=>{
   if(!selected||!consent.checked||pending)return;
@@ -117,6 +161,11 @@ analyze.onclick=async()=>{
   }
 };
 function reset(){
+  study?.abort();
+  study=null;
+  scores.textContent="";
+  permit.checked=false;
+  permit.disabled=run.disabled=true;
   pending?.abort();
   pending=null;
   selected=null;
@@ -149,6 +198,7 @@ file.onchange=async()=>{
     await image.decode();
     if(current!==url)return;
     selected=input;
+    permit.disabled=research.hidden;
     consent.disabled=false;
     image.hidden=clear.hidden=false;
     empty.hidden=true;
@@ -170,8 +220,12 @@ async function load(){
     const update=()=>{
       reset();
       const row=studies[select.selectedIndex]!;
-      document.querySelector("#candidate")!.textContent=row.name+" · "+row.task;
-      document.querySelector("#state")!.textContent=row.available?"Specialist analysis disabled":"Specialist model unavailable";
+      document.querySelector("#candidate")!.textContent=row.research_model || row.name+" · "+row.task;
+      document.querySelector("#state")!.textContent=row.research_configured?"Configured · Research only":"Specialist model unavailable";
+      research.hidden=!row.research_configured;
+      document.querySelector("#scope")!.textContent=row.modality==="skin_photo"
+        ?"Use synthetic dermoscopic images only. Ordinary phone photos are outside this experiment."
+        :"Use synthetic bone X-rays only. The model cannot confirm or rule out fractures.";
     };
     select.onchange=update;
     update();
