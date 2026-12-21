@@ -9,6 +9,7 @@ from app.core.permissions import require_verified_doctor
 from app.db.session import get_session
 from app.models import User
 from app.services.medical_models import Unavailable, adapter_for, resolve, routes
+from app.services.specialties import specialty_for
 
 router = APIRouter(prefix="/medical-models", tags=["Medical models"])
 Doctor = Annotated[User, Depends(require_verified_doctor)]
@@ -26,7 +27,7 @@ def specialty(doctor: User):
     profile = doctor.doctor_profile
     if not profile or not profile.specialization:
         raise HTTPException(403, "Doctor specialty required")
-    return profile.specialization
+    return specialty_for(profile.specialization).slug
 
 
 @router.get("", response_model=list[Capability])
