@@ -11,7 +11,13 @@ from PIL import Image, ImageOps
 from pydantic import BaseModel, ConfigDict
 
 MODEL = "qwen/qwen3.8-27b"
-MODALITIES = {"skin_photo", "fundus_photo", "chest_xray", "brain_mri_with_prompt"}
+MODALITIES = {
+    "skin_photo",
+    "fundus_photo",
+    "chest_xray",
+    "bone_xray",
+    "brain_mri_with_prompt",
+}
 _lock = threading.Lock()
 _recent: dict[str, float] = {}
 

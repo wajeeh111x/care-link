@@ -10,6 +10,10 @@ from PIL.PngImagePlugin import PngInfo
 from app.services import image_lab as lab
 
 
+def test_supported_image_modalities_include_orthopedics():
+    assert "bone_xray" in lab.MODALITIES
+
+
 def test_clean():
     buf = io.BytesIO()
     info = PngInfo()
