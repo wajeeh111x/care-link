@@ -28,7 +28,12 @@ import WorkspaceLayout from "../../layouts/WorkspaceLayout.astro";
         <small>MODEL CANDIDATE</small>
         <p id="candidate"></p>
         <p id="state"></p>
-        <p>Preview only. Images stay in this browser tab. No diagnosis is generated or saved.</p>
+        <p>Preview stays local until you choose Analyze. CareLink sends the image to Groq for a visual description. No diagnosis or chart entry.</p>
+        <hr/>
+        <strong>Appearance check · Qwen 3.8</strong>
+        <label><input type="checkbox" id="consent" disabled /> This image is synthetic, contains no personal data or identifying text, and may be sent to Groq.</label>
+        <button id="analyze" disabled>Analyze image</button>
+        <p id="result" role="status"></p>
       </aside>
     </div>
   </div>
@@ -52,9 +57,12 @@ import WorkspaceLayout from "../../layouts/WorkspaceLayout.astro";
 #state{color:#ffd591}
 .lab hr{border:0;border-top:1px solid #304253;margin:24px 0}
 @media(max-width:740px){.grid{grid-template-columns:minmax(0,1fr)}}
+#analyze:disabled{opacity:.55;cursor:not-allowed}
+#result{white-space:pre-line}
+#consent{width:auto;accent-color:#59e4cf}
 </style>
 <script>
-import {apiRequest,initializeProtectedSession} from "../../lib/auth";
+import {ApiError,apiRequest,initializeProtectedSession} from "../../lib/auth";
 type Entry = {name:string; modality:string; task:string; available:boolean};
 const desk=document.querySelector<HTMLElement>("#desk")!;
 const notice=document.querySelector<HTMLElement>("#notice")!;
@@ -67,7 +75,54 @@ const empty=document.querySelector<HTMLElement>("#empty")!;
 const details=document.querySelector<HTMLElement>("#details")!;
 const labels:Record<string,string>={skin_photo:"Skin photo",fundus_photo:"Retinal photo",chest_xray:"Chest X-ray",brain_mri_with_prompt:"Brain MRI snapshot"};
 let url="";
+let selected:File|null=null;
+let pending:AbortController|null=null;
+const analyze=document.querySelector<HTMLButtonElement>("#analyze")!;
+const consent=document.querySelector<HTMLInputElement>("#consent")!;
+const result=document.querySelector<HTMLElement>("#result")!;
+consent.onchange=()=>{analyze.disabled=!selected||!consent.checked||!!pending;};
+analyze.onclick=async()=>{
+  if(!selected||!consent.checked||pending)return;
+  const body=new FormData();
+  body.append("image",selected,"synthetic");
+  body.append("modality",select.value);
+  body.append("consent","synthetic-only");
+  const controller=new AbortController();
+  pending=controller;
+  analyze.disabled=consent.disabled=true;
+  result.textContent="Checking image appearance…";
+  const timeout=window.setTimeout(()=>controller.abort(),30000);
+  try{
+    const data=await apiRequest<{palette:string;brightness:string;sharpness:string;framing:string}>(
+      "/medical-models/appearance",{method:"POST",body,signal:controller.signal});
+    if(pending===controller) result.textContent=[
+      "AI-generated · Doctor review required","Color: "+data.palette,
+      "Brightness: "+data.brightness,"Sharpness: "+data.sharpness,"Framing: "+data.framing,
+      "Visual appearance only. Cannot assess disease or clinical suitability."
+    ].join("\n");
+  }catch(error){
+    if(pending!==controller)return;
+    const messages:Record<number,string>={
+      403:"Study unavailable for this account.",422:"Use a valid PNG or JPEG up to 2 MB and 8 megapixels.",
+      429:"Request limit reached. Try later.",503:"Cloud preview is disabled or unavailable."
+    };
+    result.textContent=(error instanceof ApiError && messages[error.status])||"Check failed. Please retry.";
+  }finally{
+    window.clearTimeout(timeout);
+    if(pending===controller){
+      pending=null;
+      consent.disabled=false;
+      consent.checked=false;
+    }
+  }
+};
 function reset(){
+  pending?.abort();
+  pending=null;
+  selected=null;
+  consent.checked=false;
+  consent.disabled=analyze.disabled=true;
+  result.textContent="";
   if(url) URL.revokeObjectURL(url);
   url="";
   image.removeAttribute("src");
@@ -93,6 +148,8 @@ file.onchange=async()=>{
   try{
     await image.decode();
     if(current!==url)return;
+    selected=input;
+    consent.disabled=false;
     image.hidden=clear.hidden=false;
     empty.hidden=true;
     details.textContent=image.naturalWidth+" × "+image.naturalHeight+" px · "+Math.ceil(input.size/1000)+" KB";
@@ -114,7 +171,7 @@ async function load(){
       reset();
       const row=studies[select.selectedIndex]!;
       document.querySelector("#candidate")!.textContent=row.name+" · "+row.task;
-      document.querySelector("#state")!.textContent=row.available?"Analysis disabled in preview":"No verified free provider";
+      document.querySelector("#state")!.textContent=row.available?"Specialist analysis disabled":"Specialist model unavailable";
     };
     select.onchange=update;
     update();

@@ -1,6 +1,7 @@
-from typing import Annotated
+import logging
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, Response, UploadFile
 from pydantic import BaseModel
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -8,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.permissions import require_verified_doctor
 from app.db.session import get_session
 from app.models import User
+from app.services import image_lab
 from app.services.medical_models import Unavailable, adapter_for, resolve, routes
 from app.services.specialties import specialty_for
 
@@ -60,3 +62,42 @@ def availability(
     except (SQLAlchemyError, Unavailable) as exc:
         raise HTTPException(503, "No verified provider available") from exc
     return {"available": True}
+
+
+@router.post("/appearance", response_model=image_lab.Appearance)
+def appearance(
+    request: Request,
+    response: Response,
+    doctor: Doctor,
+    session: Database,
+    image: UploadFile,
+    modality: Annotated[str, Form(max_length=80)],
+    consent: Annotated[Literal["synthetic-only"], Form()],
+):
+    response.headers["Cache-Control"] = "no-store"
+    settings = request.app.state.settings
+    key = settings.groq_api_key.get_secret_value()
+    if not settings.vision_free_plan_confirmed or not key:
+        raise HTTPException(503, "Cloud preview is disabled")
+    try:
+        if modality not in image_lab.MODALITIES or not any(
+            row["modality"] == modality for row in routes(session, specialty(doctor))
+        ):
+            raise HTTPException(403, "Study unavailable for this specialty")
+    except SQLAlchemyError as exc:
+        raise HTTPException(503, "Study registry unavailable") from exc
+    actor = str(doctor.id)
+    session.close()
+    try:
+        encoded = image_lab.clean_image(image.file.read(2000001), image.content_type or "")
+    except ValueError as exc:
+        raise HTTPException(422, "Invalid or oversized image") from exc
+    if not image_lab.reserve(actor):
+        raise HTTPException(429, "Try again later")
+    logging.getLogger(__name__).info("Synthetic appearance request actor=%s", actor)
+    try:
+        return image_lab.analyze(encoded, key)
+    except image_lab.Busy as exc:
+        raise HTTPException(429, "Free plan limit reached") from exc
+    except image_lab.Offline as exc:
+        raise HTTPException(502, "Vision provider unavailable") from exc

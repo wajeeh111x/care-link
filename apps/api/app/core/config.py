@@ -45,6 +45,7 @@ class Settings(BaseSettings):
     qdrant_timeout: int = Field(default=15, ge=1, le=60)
 
     groq_api_key: SecretStr = SecretStr("")
+    vision_free_plan_confirmed: bool = False
     llm_provider: Literal["groq"] = "groq"
     llm_base_url: str = "https://api.groq.com/openai/v1"
     llm_model: str = "llama-3.1-8b-instant"
