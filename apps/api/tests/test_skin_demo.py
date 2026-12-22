@@ -1,0 +1,60 @@
+from types import SimpleNamespace
+
+import httpx
+import pytest
+from pydantic import SecretStr
+
+from app.services import skin_demo as skin
+
+
+def call(data, status=200):
+    def mock(req):
+        assert str(req.url) == "https://classify.roboflow.com/dermatology-prediction/7"
+        assert req.headers["authorization"] == "Bearer fake"
+        assert req.content == b"YWJj"
+        return httpx.Response(status, json={"predictions": data})
+
+    return skin.classify("YWJj", "fake", transport=httpx.MockTransport(mock))
+
+
+def test_guard():
+    cfg = SimpleNamespace(
+        roboflow_api_key=SecretStr("test"), roboflow_free_plan_confirmed=True
+    )
+    assert not skin.enabled(cfg, "dermatology", "skin_photo")
+    cfg.roboflow_skin_enabled = True
+    assert skin.enabled(cfg, "dermatology", "skin_photo")
+    assert not skin.enabled(cfg, "orthopedics", "skin_photo")
+    assert not skin.enabled(cfg, "dermatology", "bone_xray")
+    cfg.roboflow_free_plan_confirmed = False
+    assert not skin.enabled(cfg, "dermatology", "skin_photo")
+
+
+def test_independent():
+    scores = call({label: {"confidence": 0.7} for label in skin.LABELS})
+    assert scores.predictions["Akne"].confidence == 0.7
+    assert len(scores.predictions) == 5
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {},
+        [],
+        {"new": {"confidence": 0.1}},
+        {"Black": {"confidence": 2}},
+        {"Basal": {"confidence": -1}},
+        {"Akne": {"confidence": "0.5"}},
+    ],
+)
+def test_invalid(bad):
+    with pytest.raises(skin.Offline):
+        call(bad)
+
+
+@pytest.mark.parametrize(
+    "status,error", [(429, skin.Busy), (401, skin.Offline), (500, skin.Offline)]
+)
+def test_errors(status, error):
+    with pytest.raises(error):
+        call({}, status)

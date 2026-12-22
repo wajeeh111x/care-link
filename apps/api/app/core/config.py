@@ -48,6 +48,7 @@ class Settings(BaseSettings):
     vision_free_plan_confirmed: bool = False
     roboflow_api_key: SecretStr = SecretStr("")
     roboflow_free_plan_confirmed: bool = False
+    roboflow_skin_enabled: bool = False
     specialist_free_space: str = ""
     specialist_secret: SecretStr = SecretStr("")
     fracture_revision: str = ""
