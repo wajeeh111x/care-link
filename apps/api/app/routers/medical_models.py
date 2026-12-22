@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from app.core.permissions import require_verified_doctor
 from app.db.session import get_session
 from app.models import User
-from app.services import image_lab, specialists
+from app.services import fracture_demo, image_lab, specialists
 from app.services.medical_models import Unavailable, adapter_for, resolve, routes
 from app.services.specialties import specialty_for
 
@@ -32,6 +32,7 @@ class Capability(BaseModel):
     modality: str
     task: str
     available: bool
+    detector_enabled: bool = False
     research_model: str | None = None
     research_configured: bool = False
 
@@ -48,6 +49,9 @@ def capabilities(doctor: Doctor, session: Database, request: Request):
     try:
         return [
             Capability(
+                detector_enabled=fracture_demo.enabled(
+                    request.app.state.settings, specialty(doctor), r["modality"]
+                ),
                 research_model=spec[1]
                 if (spec := specialists.MODELS.get(r["modality"]))
                 else None,
@@ -157,6 +161,49 @@ def specialist(
     logging.getLogger(__name__).info("Synthetic specialist request actor=%s", actor)
     try:
         return specialists.classify(settings, field, modality, encoded)
+    except image_lab.Busy as exc:
+        raise HTTPException(429, "Free plan limit reached") from exc
+    except image_lab.Offline as exc:
+        raise HTTPException(502, "Vision provider unavailable") from exc
+
+
+@router.post("/fracture-demo", response_model=fracture_demo.Detection)
+def fracture_detection(
+    request: Request,
+    response: Response,
+    doctor: Doctor,
+    session: Database,
+    image: UploadFile,
+    modality: Annotated[str, Form(max_length=80)],
+    consent: Annotated[Literal["synthetic-roboflow"], Form()],
+):
+    response.headers["Cache-Control"] = "no-store"
+    settings = request.app.state.settings
+    field = specialty(doctor)
+    if not fracture_demo.enabled(settings, field, modality):
+        raise HTTPException(503, "Research model unavailable")
+    try:
+        if modality not in image_lab.MODALITIES or not any(
+            row["modality"] == modality for row in routes(session, specialty(doctor))
+        ):
+            raise HTTPException(403, "Study unavailable for this specialty")
+    except SQLAlchemyError as exc:
+        raise HTTPException(503, "Study registry unavailable") from exc
+    actor = str(doctor.id)
+    session.close()
+    try:
+        encoded = image_lab.clean_image(
+            image.file.read(2000001), image.content_type or ""
+        )
+    except ValueError as exc:
+        raise HTTPException(422, "Invalid or oversized image") from exc
+    if not image_lab.reserve(actor):
+        raise HTTPException(429, "Try again later")
+    logging.getLogger(__name__).info("Synthetic fracture demo request actor=%s", actor)
+    try:
+        return fracture_demo.detect(
+            encoded, settings.roboflow_api_key.get_secret_value()
+        )
     except image_lab.Busy as exc:
         raise HTTPException(429, "Free plan limit reached") from exc
     except image_lab.Offline as exc:

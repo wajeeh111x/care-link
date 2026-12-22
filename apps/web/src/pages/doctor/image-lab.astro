@@ -18,9 +18,20 @@ import WorkspaceLayout from "../../layouts/WorkspaceLayout.astro";
           <input type="file" id="file" accept="image/png,image/jpeg" hidden />
           <button id="clear" hidden>Remove</button>
         </div>
+        <canvas hidden id="rf-preview" aria-label="Synthetic image with numbered detection boxes"></canvas>
         <p id="details" role="status"></p>
       </div>
       <aside>
+        <section hidden id="rf-panel">
+          <small>ORTHOPEDICS · RESEARCH ONLY</small>
+          <h3>Bone X-ray detector</h3>
+          <p>Boxes mark model suggestions. Scores are not clinical probabilities. Doctor review required.</p>
+          <label><input type="checkbox" id="rf-ok" disabled /> This synthetic X-ray contains no personal information or identifying text. Send it to Roboflow.</label>
+          <button id="rf-submit" disabled>Run fracture detection</button>
+          <p role="status" id="rf-result"></p>
+          <a href="https://universe.roboflow.com/yakin/bone-fracture-tn84w" target="_blank" rel="noopener noreferrer">Bone Fracture by yakin · v1 · CC BY 4.0</a>
+          <hr/>
+        </section>
         <small>SPECIALTY WORKSPACE</small>
         <label for="modality">Study type</label>
         <select id="modality"></select>
@@ -70,10 +81,14 @@ import WorkspaceLayout from "../../layouts/WorkspaceLayout.astro";
 #scores{white-space:pre-line;overflow-wrap:anywhere}
 #study-run:disabled{opacity:.55;cursor:not-allowed}
 #allow-study,#consent{width:auto;accent-color:#59e4cf}
+#rf-preview{width:100%;height:auto;display:block;margin-top:12px}
+#rf-ok{width:auto;accent-color:#62f5d5}
+#rf-submit:disabled{opacity:.5;cursor:not-allowed}
+#rf-result{white-space:pre-line}
 </style>
 <script>
 import {ApiError,apiRequest,initializeProtectedSession} from "../../lib/auth";
-type Entry = {name:string; modality:string; task:string; available:boolean; research_model?:string; research_configured?:boolean};
+type Entry = {detector_enabled?:boolean;name:string; modality:string; task:string; available:boolean; research_model?:string; research_configured?:boolean};
 const desk=document.querySelector<HTMLElement>("#desk")!;
 const notice=document.querySelector<HTMLElement>("#notice")!;
 const retry=document.querySelector<HTMLButtonElement>("#retry")!;
@@ -160,7 +175,72 @@ analyze.onclick=async()=>{
     }
   }
 };
+type Region={x:number;y:number;width:number;height:number;label:string;confidence:number};
+const panel=document.querySelector<HTMLElement>("#rf-panel")!;
+const allow=document.querySelector<HTMLInputElement>("#rf-ok")!;
+const submit=document.querySelector<HTMLButtonElement>("#rf-submit")!;
+const report=document.querySelector<HTMLElement>("#rf-result")!;
+const canvas=document.querySelector<HTMLCanvasElement>("#rf-preview")!;
+let detection:AbortController|null=null;
+allow.onchange=()=>{submit.disabled=!allow.checked||!selected||!!detection;};
+submit.onclick=async()=>{
+  if(panel.hidden||!selected||!allow.checked||detection||select.value!=="bone_xray")return;
+  const controller=new AbortController();
+  detection=controller;
+  const timer=window.setTimeout(()=>controller.abort(),30000);
+  allow.disabled=submit.disabled=true;
+  canvas.hidden=true;
+  report.textContent="Checking synthetic X-ray…";
+  const body=new FormData();
+  body.append("image",selected,"synthetic");
+  body.append("modality","bone_xray");
+  body.append("consent","synthetic-roboflow");
+  try{
+    const data=await apiRequest<{image:{width:number;height:number};predictions:Region[]}>(
+      "/medical-models/fracture-demo",{method:"POST",body,signal:controller.signal});
+    if(detection!==controller)return;
+    if(!data.predictions.length){
+      report.textContent="No regions flagged. This does not rule out a fracture.";
+      return;
+    }
+    const ctx=canvas.getContext("2d");
+    if(!ctx)throw new Error("Canvas unavailable");
+    canvas.width=data.image.width;
+    canvas.height=data.image.height;
+    ctx.drawImage(image,0,0,canvas.width,canvas.height);
+    ctx.strokeStyle="#ffbf47";
+    ctx.lineWidth=Math.max(2,canvas.width/280);
+    const font=Math.max(14,Math.round(canvas.width/32));
+    ctx.font="bold "+font+"px sans-serif";
+    const lines=data.predictions.map((box,i)=>{
+      const x=box.x-box.width/2,y=box.y-box.height/2;
+      ctx.strokeRect(x,y,box.width,box.height);
+      const left=Math.max(0,Math.min(x,canvas.width-font*2));
+      const top=Math.max(0,Math.min(y-font*1.2,canvas.height-font*1.2));
+      ctx.fillStyle="#ffbf47";
+      ctx.fillRect(left,top,font*2,font*1.2);
+      ctx.fillStyle="#081728";
+      ctx.fillText(String(i+1),left+2,top+font);
+      return (i+1)+". "+box.label+" · "+(100*box.confidence).toFixed(1)+"%";
+    });
+    canvas.hidden=false;
+    report.textContent=["Experimental detections · See numbered image",...lines].join("\n");
+  }catch(error){
+    if(detection===controller)report.textContent=error instanceof ApiError&&error.status===429
+      ?"Request limit reached. Try later.":"Detection unavailable. No result generated.";
+  }finally{
+    window.clearTimeout(timer);
+    if(detection===controller){detection=null;allow.disabled=false;allow.checked=false;}
+  }
+};
 function reset(){
+  detection?.abort();
+  detection=null;
+  canvas.hidden=true;
+  canvas.width=0;
+  report.textContent="";
+  allow.checked=false;
+  allow.disabled=submit.disabled=true;
   study?.abort();
   study=null;
   scores.textContent="";
@@ -198,6 +278,7 @@ file.onchange=async()=>{
     await image.decode();
     if(current!==url)return;
     selected=input;
+    allow.disabled=panel.hidden;
     permit.disabled=research.hidden;
     consent.disabled=false;
     image.hidden=clear.hidden=false;
@@ -221,7 +302,8 @@ async function load(){
       reset();
       const row=studies[select.selectedIndex]!;
       document.querySelector("#candidate")!.textContent=row.research_model || row.name+" · "+row.task;
-      document.querySelector("#state")!.textContent=row.research_configured?"Configured · Research only":"Specialist model unavailable";
+      document.querySelector("#state")!.textContent=row.research_configured?"Configured · Research only":"Hugging Face model unavailable";
+      panel.hidden=row.modality!=="bone_xray"||!row.detector_enabled;
       research.hidden=!row.research_configured;
       document.querySelector("#scope")!.textContent=row.modality==="skin_photo"
         ?"Use synthetic dermoscopic images only. Ordinary phone photos are outside this experiment."

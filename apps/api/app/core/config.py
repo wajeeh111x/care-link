@@ -46,6 +46,8 @@ class Settings(BaseSettings):
 
     groq_api_key: SecretStr = SecretStr("")
     vision_free_plan_confirmed: bool = False
+    roboflow_api_key: SecretStr = SecretStr("")
+    roboflow_free_plan_confirmed: bool = False
     specialist_free_space: str = ""
     specialist_secret: SecretStr = SecretStr("")
     fracture_revision: str = ""
