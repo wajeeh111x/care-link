@@ -26,7 +26,7 @@ import WorkspaceLayout from "../../layouts/WorkspaceLayout.astro";
           <small>DERMATOLOGY · RESEARCH ONLY</small>
           <h3>Skin image classifier</h3>
           <p>These are independent scores for the publisher’s labels. Some labels are undefined. No diagnosis or cancer risk estimate.</p>
-          <label><input type="checkbox" disabled id="skin-ok" /> I confirm this synthetic skin image has no identifying details and may be sent to Roboflow.</label>
+          <label><input type="checkbox" disabled id="skin-ok" /> I confirm this synthetic image has no identifying details and may be sent to Roboflow.</label>
           <button id="skin-run" disabled>Run skin classifier</button>
           <p role="status" id="skin-status"></p>
           <div id="skin-bars"></div>
@@ -102,7 +102,7 @@ import WorkspaceLayout from "../../layouts/WorkspaceLayout.astro";
 </style>
 <script>
 import {ApiError,apiRequest,initializeProtectedSession} from "../../lib/auth";
-type Entry = {skin_enabled?:boolean;detector_enabled?:boolean;name:string; modality:string; task:string; available:boolean; research_model?:string; research_configured?:boolean};
+type Entry = {chest_enabled?:boolean;skin_enabled?:boolean;detector_enabled?:boolean;name:string; modality:string; task:string; available:boolean; research_model?:string; research_configured?:boolean};
 const desk=document.querySelector<HTMLElement>("#desk")!;
 const notice=document.querySelector<HTMLElement>("#notice")!;
 const retry=document.querySelector<HTMLButtonElement>("#retry")!;
@@ -255,7 +255,8 @@ const bars=document.querySelector<HTMLElement>("#skin-bars")!;
 let skinRequest:AbortController|null=null;
 skinOK.onchange=()=>{skinRun.disabled=!selected||!skinOK.checked||!!skinRequest;};
 skinRun.onclick=async()=>{
-  if(skinPanel.hidden||select.value!=="skin_photo"||!selected||!skinOK.checked||skinRequest)return;
+  const chest=select.value==="chest_xray";
+  if(skinPanel.hidden||(!chest&&select.value!=="skin_photo")||!selected||!skinOK.checked||skinRequest)return;
   const controller=new AbortController();
   skinRequest=controller;
   const timer=window.setTimeout(()=>controller.abort(),30000);
@@ -264,14 +265,14 @@ skinRun.onclick=async()=>{
   skinStatus.textContent="Waiting for model scores…";
   const body=new FormData();
   body.append("image",selected,"synthetic");
-  body.append("modality","skin_photo");
-  body.append("consent","synthetic-roboflow-skin");
+  body.append("modality",select.value);
+  body.append("consent",chest?"synthetic-roboflow-chest":"synthetic-roboflow-skin");
   try{
     const data=await apiRequest<{omitted_count?:number,predictions:Record<string,{confidence:number}>}>(
-      "/medical-models/skin-demo",{method:"POST",body,signal:controller.signal});
+      chest?"/medical-models/chest-demo":"/medical-models/skin-demo",{method:"POST",body,signal:controller.signal});
     if(skinRequest!==controller)return;
     const rows=Object.entries(data.predictions).sort((a,b)=>b[1].confidence-a[1].confidence);
-    skinStatus.textContent=data.omitted_count
+    skinStatus.textContent=chest?"Returned scores only · Missing labels have no reported score.":data.omitted_count
       ? "Showing approved labels only. Other model scores hidden ("+data.omitted_count+"). Doctor review required."
       : "Model scores · Doctor review required";
     for(const [label,{confidence}] of rows){
@@ -288,14 +289,14 @@ skinRun.onclick=async()=>{
     if(skinRequest!==controller)return;
     const status=error instanceof ApiError?error.status:0;
     const hint:Record<number,string>={
-      401:"Sign in again.",403:"Dermatology access required.",
+      401:"Sign in again.",403:"Specialty access required.",
       422:"Check the image format, dimensions and consent.",
-      429:"Request limit reached. Try later.",503:"Skin classifier is disabled or unavailable."
+      429:"Request limit reached. Try later.",503:"Classifier is disabled or unavailable."
     };
     skinStatus.textContent=error instanceof ApiError && status===502 &&
       /^Skin response rejected: [a-z_]+$/.test(error.message)
       ?error.message
-      :hint[status] || (status?"Skin check failed (HTTP "+status+").":"Network or display error. No scores shown.");
+      :hint[status] || (status?"Image check failed (HTTP "+status+").":"Network or display error. No scores shown.");
   }finally{
     window.clearTimeout(timer);
     if(skinRequest===controller){skinRequest=null;skinOK.checked=false;skinOK.disabled=false;}
@@ -378,11 +379,22 @@ async function load(){
       const row=studies[select.selectedIndex]!;
       document.querySelector("#candidate")!.textContent=row.research_model || row.name+" · "+row.task;
       document.querySelector("#state")!.textContent=row.research_configured?"Configured · Research only":"Hugging Face model unavailable";
-      skinPanel.hidden=row.modality!=="skin_photo"||!row.skin_enabled;
+      const chest=row.modality==="chest_xray";
+      skinPanel.hidden=chest?!row.chest_enabled:row.modality!=="skin_photo"||!row.skin_enabled;
+      skinPanel.querySelector("small")!.textContent=chest?"PULMONOLOGY · RESEARCH ONLY":"DERMATOLOGY · RESEARCH ONLY";
+      skinPanel.querySelector("h3")!.textContent=chest?"Chest X-ray classifier":"Skin image classifier";
+      skinPanel.querySelector("p")!.textContent=chest
+        ?"Experimental scores only. The publisher has two similar bacterial labels with no documented distinction. No diagnosis or treatment decisions."
+        :"These are independent scores for the publisher’s labels. Some labels are undefined. No diagnosis or cancer risk estimate.";
+      skinRun.textContent=chest?"Run chest classifier":"Run skin classifier";
+      const credit=skinPanel.querySelector("a")!;
+      credit.href=chest?"https://universe.roboflow.com/test-jal0b/pneumonia-3pr8g":"https://universe.roboflow.com/predictions/dermatology-prediction";
+      credit.textContent=chest?"Pneumonia by test · v3 · CC BY 4.0":"Dermatology prediction by predictions · v7 · CC BY 4.0";
       panel.hidden=row.modality!=="bone_xray"||!row.detector_enabled;
       research.hidden=!row.research_configured;
       document.querySelector("#scope")!.textContent=row.modality==="skin_photo"
         ?"Use synthetic dermoscopic images only. Ordinary phone photos are outside this experiment."
+        :chest?"Synthetic chest X-rays only. Scores cannot confirm or exclude pneumonia."
         :"Use synthetic bone X-rays only. The model cannot confirm or rule out fractures.";
     };
     select.onchange=update;
