@@ -18,6 +18,22 @@ class Classification(BaseModel):
     predictions: dict[str, Score] = Field(min_length=1, max_length=5)
 
 
+def _classification(data) -> Classification:
+    """Normalize Roboflow's numeric or nested classification payloads."""
+    raw = data.get("predictions") if isinstance(data, dict) else None
+    if not isinstance(raw, dict):
+        raise Offline
+    allowed = {label.casefold(): label for label in LABELS}
+    normalized = {}
+    for label, value in raw.items():
+        canonical = allowed.get(str(label).strip().casefold())
+        if not canonical or canonical in normalized:
+            raise Offline
+        confidence = value.get("confidence") if isinstance(value, dict) else value
+        normalized[canonical] = Score.model_validate({"confidence": confidence})
+    return Classification(predictions=normalized)
+
+
 def enabled(settings, field, modality):
     return (
         field == "dermatology"
@@ -47,9 +63,6 @@ def classify(encoded, key, *, transport=None):
             if response.status_code == 429:
                 raise Busy
             response.raise_for_status()
-            result = Classification.model_validate_json(response.content)
-            if not result.predictions.keys() <= LABELS:
-                raise Offline
-            return result
-    except (httpx.HTTPError, ValidationError):
+            return _classification(response.json())
+    except (httpx.HTTPError, ValidationError, TypeError, ValueError, KeyError):
         raise Offline from None

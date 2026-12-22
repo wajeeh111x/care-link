@@ -36,6 +36,11 @@ def test_independent():
     assert len(scores.predictions) == 5
 
 
+def test_numeric_and_case_insensitive_payload():
+    scores = call({label.lower(): 0.7 for label in skin.LABELS})
+    assert scores.predictions["Akne"].confidence == 0.7
+
+
 @pytest.mark.parametrize(
     "bad",
     [
