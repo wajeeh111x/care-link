@@ -95,3 +95,29 @@ def test_safe_errors(bad, reason, caplog):
         call(bad)
     assert reason in caplog.text
     assert "secret-label" not in caplog.text
+
+
+@pytest.mark.parametrize("rows", [True, False])
+def test_extra_scores(rows, caplog):
+    data = {label.lower(): 0.42 for label in skin.LABELS}
+    data["secret-label"] = 0.99
+    if rows:
+        data = [{"class": k, "confidence": v} for k, v in data.items()]
+    result = call(data)
+    assert result.predictions.keys() == skin.LABELS
+    assert result.omitted_count == 1
+    assert result.predictions["Akne"].confidence == 0.42
+    assert "secret-label" not in result.model_dump_json() + caplog.text
+
+
+@pytest.mark.parametrize(
+    "extra", [{"x": 2}, {"akne": 0.5}, {"": 0.2}, {str(i): 0.2 for i in range(28)}]
+)
+def test_invalid_extras(extra):
+    with pytest.raises(skin.InvalidPayload):
+        call({label: 0.4 for label in skin.LABELS} | extra)
+
+
+def test_missing_approved_with_extra():
+    with pytest.raises(skin.InvalidPayload, match="unknown_label"):
+        call({"Black": 0.3, "secret-label": 0.8})

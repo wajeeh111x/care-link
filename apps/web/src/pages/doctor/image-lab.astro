@@ -267,11 +267,13 @@ skinRun.onclick=async()=>{
   body.append("modality","skin_photo");
   body.append("consent","synthetic-roboflow-skin");
   try{
-    const data=await apiRequest<{predictions:Record<string,{confidence:number}>}>(
+    const data=await apiRequest<{omitted_count?:number,predictions:Record<string,{confidence:number}>}>(
       "/medical-models/skin-demo",{method:"POST",body,signal:controller.signal});
     if(skinRequest!==controller)return;
     const rows=Object.entries(data.predictions).sort((a,b)=>b[1].confidence-a[1].confidence);
-    skinStatus.textContent="Model scores · Doctor review required";
+    skinStatus.textContent=data.omitted_count
+      ? "Showing approved labels only. Other model scores hidden ("+data.omitted_count+"). Doctor review required."
+      : "Model scores · Doctor review required";
     for(const [label,{confidence}] of rows){
       const item=document.createElement("div");
       item.textContent=label+" · "+(confidence*100).toFixed(1)+"%";

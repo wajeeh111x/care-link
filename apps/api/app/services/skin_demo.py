@@ -17,6 +17,7 @@ class Score(BaseModel):
 
 
 class Classification(BaseModel):
+    omitted_count: int = Field(default=0, ge=0, le=32)
     predictions: dict[str, Score] = Field(min_length=1, max_length=5)
 
 
@@ -32,7 +33,7 @@ def _classification(data) -> Classification:
         raise InvalidPayload("missing_predictions")
     if not raw:
         raise InvalidPayload("empty_predictions")
-    if len(raw) > len(LABELS):
+    if len(raw) > 32:
         raise InvalidPayload("extra_classes")
     if isinstance(raw, list):
         if not all(isinstance(item, dict) and "class" in item for item in raw):
@@ -42,18 +43,29 @@ def _classification(data) -> Classification:
         pairs = list(raw.items())
     allowed = {label.casefold(): label for label in LABELS}
     normalized = {}
+    seen = set()
+    omitted = 0
     for label, value in pairs:
-        canonical = allowed.get(str(label).strip().casefold())
-        if not canonical:
-            raise InvalidPayload("unknown_label")
-        if canonical in normalized:
+        if not isinstance(label, str) or not label.strip():
+            raise InvalidPayload("invalid_label")
+        key = label.strip().casefold()
+        if key in seen:
             raise InvalidPayload("duplicate_label")
+        seen.add(key)
+        canonical = allowed.get(key)
         confidence = value.get("confidence") if isinstance(value, dict) else value
         try:
-            normalized[canonical] = Score.model_validate({"confidence": confidence})
+            score = Score.model_validate({"confidence": confidence})
         except ValidationError:
             raise InvalidPayload("invalid_score") from None
-    return Classification(predictions=normalized)
+        if canonical is None:
+            omitted += 1
+        else:
+            normalized[canonical] = score
+    # Only accept extra rows alongside the entire approved independent score set.
+    if omitted and normalized.keys() != LABELS:
+        raise InvalidPayload("unknown_label")
+    return Classification(predictions=normalized, omitted_count=omitted)
 
 
 def enabled(settings, field, modality):
