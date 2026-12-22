@@ -65,3 +65,28 @@ def test_reject(rows):
 def test_errors(status, error):
     with pytest.raises(error):
         call({}, status)
+
+
+def test_normalized_labels():
+    assert set(
+        call({" pneumonia_bacteria ": 0.42, "pneumonia_bacterial": 0.21}).predictions
+    ) == {"PNEUMONIA_BACTERIA", "PNEUMONIA_BACTERIAL"}
+
+
+@pytest.mark.parametrize(
+    "rows,code",
+    [
+        ([], "empty_predictions"),
+        (None, "missing_predictions"),
+        ([1], "invalid_rows"),
+        ({"NORMAL": 2}, "invalid_score"),
+        ({"sensitive": 0.7}, "unknown_label"),
+        ({"NORMAL": 0.2, "normal": 0.7}, "duplicate_label"),
+        ([{}] * 5, "extra_classes"),
+        ([{}], "invalid_label"),
+    ],
+)
+def test_safe_failure(rows, code):
+    with pytest.raises(demo.InvalidResponse) as err:
+        call(rows)
+    assert str(err.value) == code

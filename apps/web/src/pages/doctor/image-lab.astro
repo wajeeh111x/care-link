@@ -272,7 +272,7 @@ skinRun.onclick=async()=>{
       chest?"/medical-models/chest-demo":"/medical-models/skin-demo",{method:"POST",body,signal:controller.signal});
     if(skinRequest!==controller)return;
     const rows=Object.entries(data.predictions).sort((a,b)=>b[1].confidence-a[1].confidence);
-    skinStatus.textContent=chest?"Returned scores only · Missing labels have no reported score.":data.omitted_count
+    skinStatus.textContent=chest?"Experimental scores only. NORMAL cannot rule out pneumonia. Missing scores are unknown.":data.omitted_count
       ? "Showing approved labels only. Other model scores hidden ("+data.omitted_count+"). Doctor review required."
       : "Model scores · Doctor review required";
     for(const [label,{confidence}] of rows){
@@ -293,6 +293,14 @@ skinRun.onclick=async()=>{
       422:"Check the image format, dimensions and consent.",
       429:"Request limit reached. Try later.",503:"Classifier is disabled or unavailable."
     };
+    if(chest && error instanceof ApiError && status===502){
+      const code=/^Chest response rejected: ([a-z_]+)$/.exec(error.message)?.[1];
+      skinStatus.textContent=code==="empty_predictions"
+        ?"The model returned no scores. This does not mean the X-ray is normal."
+        :code?"Chest response rejected: "+code+". No scores shown."
+        :"Chest provider unavailable (HTTP 502). Try again later.";
+      return;
+    }
     skinStatus.textContent=error instanceof ApiError && status===502 &&
       /^Skin response rejected: [a-z_]+$/.test(error.message)
       ?error.message

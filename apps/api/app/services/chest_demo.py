@@ -30,24 +30,40 @@ def enabled(settings, field, modality):
     )
 
 
+class InvalidResponse(Offline):
+    """Expose only fixed validation reasons."""
+
+
 def parse(data):
     if isinstance(data, list) and len(data) == 1:
         data = data[0]
     raw = data.get("predictions") if isinstance(data, dict) else None
-    if not isinstance(raw, (dict, list)) or not 1 <= len(raw) <= 4:
-        raise Offline
+    if not isinstance(raw, (dict, list)):
+        raise InvalidResponse("missing_predictions")
+    if not raw:
+        raise InvalidResponse("empty_predictions")
+    if len(raw) > len(LABELS):
+        raise InvalidResponse("extra_classes")
     if isinstance(raw, list):
         if not all(isinstance(row, dict) for row in raw):
-            raise Offline
+            raise InvalidResponse("invalid_rows")
         pairs = [(row.get("class"), row) for row in raw]
     else:
         pairs = raw.items()
     scores = {}
     for label, value in pairs:
-        if not isinstance(label, str) or label not in LABELS or label in scores:
-            raise Offline
+        if not isinstance(label, str) or not label.isascii():
+            raise InvalidResponse("invalid_label")
+        label = label.strip().upper()
+        if label not in LABELS:
+            raise InvalidResponse("unknown_label")
+        if label in scores:
+            raise InvalidResponse("duplicate_label")
         confidence = value.get("confidence") if isinstance(value, dict) else value
-        scores[label] = Score(confidence=confidence)
+        try:
+            scores[label] = Score(confidence=confidence)
+        except ValidationError:
+            raise InvalidResponse("invalid_score") from None
     return Classification(predictions=scores)
 
 
@@ -71,5 +87,7 @@ def classify(encoded, key, *, transport=None):
                 raise Busy
             response.raise_for_status()
             return parse(response.json())
-    except (httpx.HTTPError, ValidationError, ValueError):
+    except ValueError:
+        raise InvalidResponse("invalid_payload") from None
+    except httpx.HTTPError:
         raise Offline from None
