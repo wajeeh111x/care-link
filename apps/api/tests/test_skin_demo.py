@@ -63,3 +63,35 @@ def test_invalid(bad):
 def test_errors(status, error):
     with pytest.raises(error):
         call({}, status)
+
+
+def test_rows():
+    data = [
+        {"class": "akne", "confidence": 0.81},
+        {"class": "Black", "confidence": 0.55},
+    ]
+    assert call(data).predictions["Akne"].confidence == 0.81
+    assert (
+        skin._classification([{"predictions": data}]).predictions["Black"].confidence
+        == 0.55
+    )
+
+
+@pytest.mark.parametrize(
+    "bad,reason",
+    [
+        (
+            [{"class": "Akne", "confidence": 1}, {"class": "akne", "confidence": 0}],
+            "duplicate_label",
+        ),
+        ([{"class": "secret-label", "confidence": 1}], "unknown_label"),
+        ([{"class": "Akne", "confidence": True}], "invalid_score"),
+        ([{}], "invalid_rows"),
+        ([], "empty_predictions"),
+    ],
+)
+def test_safe_errors(bad, reason, caplog):
+    with pytest.raises(skin.InvalidPayload, match=reason):
+        call(bad)
+    assert reason in caplog.text
+    assert "secret-label" not in caplog.text

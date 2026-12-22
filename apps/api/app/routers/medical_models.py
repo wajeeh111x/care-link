@@ -253,5 +253,7 @@ def skin_classification(
         return skin_demo.classify(encoded, settings.roboflow_api_key.get_secret_value())
     except image_lab.Busy as exc:
         raise HTTPException(429, "Free plan limit reached") from exc
+    except skin_demo.InvalidPayload as exc:
+        raise HTTPException(502, f"Skin response rejected: {exc}") from None
     except image_lab.Offline as exc:
         raise HTTPException(502, "Vision provider unavailable") from exc

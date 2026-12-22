@@ -283,8 +283,17 @@ skinRun.onclick=async()=>{
       bars.append(item);
     }
   }catch(error){
-    if(skinRequest===controller)skinStatus.textContent=error instanceof ApiError&&error.status===429
-      ?"Request limit reached. Try later.":"Classifier unavailable. No scores generated.";
+    if(skinRequest!==controller)return;
+    const status=error instanceof ApiError?error.status:0;
+    const hint:Record<number,string>={
+      401:"Sign in again.",403:"Dermatology access required.",
+      422:"Check the image format, dimensions and consent.",
+      429:"Request limit reached. Try later.",503:"Skin classifier is disabled or unavailable."
+    };
+    skinStatus.textContent=error instanceof ApiError && status===502 &&
+      /^Skin response rejected: [a-z_]+$/.test(error.message)
+      ?error.message
+      :hint[status] || (status?"Skin check failed (HTTP "+status+").":"Network or display error. No scores shown.");
   }finally{
     window.clearTimeout(timer);
     if(skinRequest===controller){skinRequest=null;skinOK.checked=false;skinOK.disabled=false;}
