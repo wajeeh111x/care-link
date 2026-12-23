@@ -18,7 +18,14 @@ from sqlalchemy.orm import Session
 from app.core.permissions import require_verified_doctor
 from app.db.session import get_session
 from app.models import User
-from app.services import chest_demo, fracture_demo, image_lab, skin_demo, specialists
+from app.services import (
+    brain_demo,
+    chest_demo,
+    fracture_demo,
+    image_lab,
+    skin_demo,
+    specialists,
+)
 from app.services.medical_models import Unavailable, adapter_for, resolve, routes
 from app.services.specialties import specialty_for
 
@@ -32,6 +39,7 @@ class Capability(BaseModel):
     modality: str
     task: str
     available: bool
+    brain_enabled: bool = False
     chest_enabled: bool = False
     skin_enabled: bool = False
     detector_enabled: bool = False
@@ -51,6 +59,9 @@ def capabilities(doctor: Doctor, session: Database, request: Request):
     try:
         return [
             Capability(
+                brain_enabled=brain_demo.enabled(
+                    request.app.state.settings, specialty(doctor), r["modality"]
+                ),
                 chest_enabled=chest_demo.enabled(
                     request.app.state.settings, specialty(doctor), r["modality"]
                 ),
@@ -214,6 +225,51 @@ def fracture_detection(
         )
     except image_lab.Busy as exc:
         raise HTTPException(429, "Free plan limit reached") from exc
+    except image_lab.Offline as exc:
+        raise HTTPException(502, "Vision provider unavailable") from exc
+
+
+@router.post("/brain-demo", response_model=brain_demo.Classification)
+def brain_classification(
+    request: Request,
+    response: Response,
+    doctor: Doctor,
+    session: Database,
+    image: UploadFile,
+    modality: Annotated[str, Form(max_length=80)],
+    consent: Annotated[Literal["synthetic-roboflow-brain"], Form()],
+):
+    response.headers["Cache-Control"] = "no-store"
+    settings = request.app.state.settings
+    field = specialty(doctor)
+    if field != "neurology" or modality != "brain_mri_with_prompt":
+        raise HTTPException(403, "Neurology study required")
+    if not brain_demo.enabled(settings, field, modality):
+        raise HTTPException(503, "Research model unavailable")
+    try:
+        if modality not in image_lab.MODALITIES or not any(
+            row["modality"] == modality for row in routes(session, specialty(doctor))
+        ):
+            raise HTTPException(403, "Study unavailable for this specialty")
+    except SQLAlchemyError as exc:
+        raise HTTPException(503, "Study registry unavailable") from exc
+    actor = str(doctor.id)
+    session.close()
+    try:
+        encoded = image_lab.clean_image(
+            image.file.read(2000001), image.content_type or ""
+        )
+    except ValueError as exc:
+        raise HTTPException(422, "Invalid or oversized image") from exc
+    if not image_lab.reserve(actor):
+        raise HTTPException(429, "Try again later")
+    logging.getLogger(__name__).info("Synthetic brain demo request actor=%s", actor)
+    try:
+        return brain_demo.classify(encoded, settings.roboflow_api_key.get_secret_value())
+    except image_lab.Busy as exc:
+        raise HTTPException(429, "Free plan limit reached") from exc
+    except brain_demo.InvalidResponse as exc:
+        raise HTTPException(502, f"Brain response rejected: {exc}") from None
     except image_lab.Offline as exc:
         raise HTTPException(502, "Vision provider unavailable") from exc
 
