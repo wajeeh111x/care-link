@@ -23,7 +23,33 @@ import WorkspaceLayout from "../../layouts/WorkspaceLayout.astro";
             <div class="toolbar"><button type="button" id="minus" aria-label="Zoom out" title="Zoom out"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></svg></button><output id="scale">100%</output><button type="button" id="plus" aria-label="Zoom in" title="Zoom in"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5v14"/></svg></button><i></i><button type="button" id="rotate" aria-label="Rotate 90 degrees" title="Rotate 90 degrees"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10a8 8 0 1 0-1 7M20 4v6h-6"/></svg></button><button type="button" id="tune" aria-label="Brightness and contrast" title="Brightness and contrast"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h5m4 0h9M3 17h10m4 0h4M8 4h4v6H8zM13 14h4v6h-4z"/></svg></button><button type="button" id="restore" aria-label="Reset view" title="Reset view"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/></svg></button><i></i><button type="button" id="expand" aria-label="Toggle full screen" title="Toggle full screen"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></svg></button></div>
           </div>
         </div>
-        <div class="row meta"><p id="details" role="status"></p><button id="overlay" hidden>Hide boxes</button><button id="compare" hidden>Compare</button></div>
+        <div class="row meta"><p id="details" role="status"></p><button id="overlay" hidden>Hide boxes</button><button id="compare" hidden>Compare</button><button id="lab-open" hidden>Annotate &amp; PDF</button></div>
+        <dialog id="lab-review" aria-labelledby="lab-title">
+          <div class="row">
+            <div><small>CareLink · Research only</small><h2 id="lab-title">Annotate image</h2></div>
+            <button id="lab-close" type="button">Done</button>
+          </div>
+          <div class="mark-tools">
+            <select id="lab-tool" aria-label="Annotation tool">
+              <option value="arrow">Arrow</option><option value="ellipse">Ellipse</option>
+              <option value="box">Rectangle</option><option value="pen">Pen</option><option value="highlight">Highlight</option>
+            </select>
+            <select id="lab-color" aria-label="Ink color">
+              <option value="#39ffda">Mint</option><option value="#ff478a">Pink</option>
+              <option value="#ffffff">White</option><option value="#639bff">Blue</option>
+            </select>
+            <button id="lab-undo">Undo</button><button id="lab-redo">Redo</button><button id="lab-clear">Clear marks</button>
+          </div>
+          <div class="mark-area"><canvas id="lab-sheet" aria-label="Draw on the synthetic image with a mouse, pen or touch"></canvas></div>
+          <div class="mark-footer">
+            <label><input id="lab-boxes" type="checkbox"/> Include numbered model boxes when available</label>
+            <label for="lab-notes">Reviewer notes · No personal information</label>
+            <textarea maxlength="1200" id="lab-notes" rows="2" autocomplete="off" placeholder="Describe your marks or observations…"></textarea>
+            <p>Draw on the original view. Marks and notes stay here until you remove or replace the image, change study or leave. The PDF includes this view and available results.</p>
+            <div class="mark-tools"><span id="lab-review-status" role="status"></span><button id="lab-export">Download PDF ↓</button></div>
+          </div>
+        </dialog>
+
       </div>
       <aside>
         <div class="tabs"><button data-page="pred" aria-pressed="true">AI results</button><button data-page="look">Appearance</button><button data-page="info">Model details</button></div>
@@ -150,8 +176,22 @@ import WorkspaceLayout from "../../layouts/WorkspaceLayout.astro";
 @keyframes labspin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.page p.busy:before{animation:none}}
 
+#lab-review{width:min(960px,96vw);max-width:96vw;max-height:94dvh;color:#eaf4ff;background:#101a28;border:1px solid #34485b;border-radius:18px;padding:0;overflow:auto;overscroll-behavior:contain}
+#lab-review::backdrop{background:#020711dc}
+#lab-title{font-size:21px;margin:2px 0}
+.mark-tools{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:0 18px 12px}
+.mark-tools select,.mark-tools button{font-size:13px;padding:8px}
+.mark-area{background:#04090f;display:flex;justify-content:center}
+#lab-sheet{display:block;max-width:100%;max-height:48dvh;width:auto;height:auto;touch-action:none;cursor:crosshair}
+.mark-footer{padding:14px 18px;font-size:13px}
+.mark-footer label{display:block;margin-bottom:7px}
+.mark-footer textarea{width:100%;font:inherit;border-radius:9px;padding:10px;background:#07121e;color:white;border:1px solid #385062;resize:vertical}
+.mark-footer .mark-tools{padding:0;justify-content:space-between}
+#lab-open,#lab-export{background:#58e4cc;color:#092226}
+#lab-open:hover,#lab-export:hover{background:#8df6df}
 </style>
 <script>
+import {drawMark,makeReport,type Mark} from "../../scripts/lab-report";
 import {ApiError,apiRequest,initializeProtectedSession} from "../../lib/auth";
 type Entry = {retina_enabled?:boolean;brain_enabled?:boolean;chest_enabled?:boolean;skin_enabled?:boolean;detector_enabled?:boolean;name:string; modality:string; task:string; available:boolean; research_model?:string; research_configured?:boolean};
 const desk=document.querySelector<HTMLElement>("#desk")!;
@@ -496,7 +536,111 @@ for(const area of [skinStatus,report,result,scores]){
   new MutationObserver(()=>area.classList.toggle("busy",/^(Waiting for|Checking .*…)/.test(area.textContent||""))).observe(area,{childList:true});
 }
 
+const review=el("lab-review") as HTMLDialogElement;
+const sheet=el("lab-sheet") as HTMLCanvasElement;
+const pen=sheet.getContext("2d")!;
+const notes=el("lab-notes") as HTMLTextAreaElement;
+const tool=el("lab-tool") as HTMLSelectElement;
+const color=el("lab-color") as HTMLSelectElement;
+const includeBoxes=el("lab-boxes") as HTMLInputElement;
+const reviewStatus=el("lab-review-status");
+const marks:Mark[]=[];
+const redos:Mark[]=[];
+let activeMark:Mark|null=null;
+let pointer=-1;
+function redraw(){
+  pen.clearRect(0,0,sheet.width,sheet.height);
+  pen.drawImage(includeBoxes.checked&&!overlay.hidden?canvas:image,0,0,sheet.width,sheet.height);
+  marks.forEach(m=>drawMark(pen,m));
+  if(activeMark)drawMark(pen,activeMark);
+  (el("lab-undo") as HTMLButtonElement).disabled=!marks.length;
+  (el("lab-redo") as HTMLButtonElement).disabled=!redos.length;
+  reviewStatus.textContent=marks.length+" / 100 marks · Local to this image";
+}
+function cancelMark(){activeMark=null;pointer=-1;}
+el("lab-open").onclick=()=>{
+  if(!selected)return;
+  const ratio=Math.min(1,2000/Math.max(image.naturalWidth,image.naturalHeight));
+  sheet.width=Math.max(1,Math.round(image.naturalWidth*ratio));
+  sheet.height=Math.max(1,Math.round(image.naturalHeight*ratio));
+  includeBoxes.disabled=overlay.hidden;
+  includeBoxes.checked=!overlay.hidden&&!canvas.hidden;
+  redraw();
+  review.showModal();
+};
+el("lab-close").onclick=()=>review.close();
+review.onclose=cancelMark;
+includeBoxes.onchange=redraw;
+function position(e:PointerEvent){
+  const rect=sheet.getBoundingClientRect();
+  return {
+    x:Math.max(0,Math.min(sheet.width,(e.clientX-rect.left)*sheet.width/rect.width)),
+    y:Math.max(0,Math.min(sheet.height,(e.clientY-rect.top)*sheet.height/rect.height))
+  };
+}
+sheet.onpointerdown=e=>{
+  if(activeMark||!e.isPrimary||e.button!==0||marks.length>=100)return;
+  pointer=e.pointerId;sheet.setPointerCapture(pointer);
+  activeMark={kind:tool.value,color:color.value,points:[position(e)]};
+};
+function extend(e:PointerEvent){
+  if(!activeMark||pointer!==e.pointerId)return;
+  const points=activeMark.points;
+  if(activeMark.kind==="pen"||activeMark.kind==="highlight"){
+    if(points.length<3000)points.push(position(e));
+  }else points[1]=position(e);
+}
+sheet.onpointermove=e=>{if(activeMark&&pointer===e.pointerId){extend(e);redraw();}};
+sheet.onpointerup=e=>{
+  if(!activeMark||pointer!==e.pointerId)return;
+  extend(e);
+  const a=activeMark.points[0]!;
+  if(activeMark.points.some(p=>Math.hypot(p.x-a.x,p.y-a.y)>1)){
+    marks.push(activeMark);redos.length=0;
+  }
+  cancelMark();redraw();
+};
+sheet.onlostpointercapture=e=>{if(e.pointerId===pointer){cancelMark();redraw();}};
+el("lab-undo").onclick=()=>{const m=marks.pop();if(m)redos.push(m);redraw();};
+el("lab-redo").onclick=()=>{const m=redos.pop();if(m)marks.push(m);redraw();};
+el("lab-clear").onclick=()=>{while(marks.length)redos.push(marks.pop()!);redraw();};
+el("lab-export").onclick=()=>{
+  if(!selected||activeMark)return;
+  if(pending||detection||study||skinRequest){
+    reviewStatus.textContent="Wait for the current check to finish before exporting.";return;
+  }
+  try{
+    redraw();
+    const source=panel.hidden?skinPanel:panel;
+    const lines=summary();
+    if(!panel.hidden&&report.textContent?.startsWith("No regions"))lines.push(report.textContent);
+    if(!skinPanel.hidden&&lines.length&&skinStatus.textContent)lines.push(skinStatus.textContent);
+    if(!includeBoxes.checked&&lines[0]?.startsWith("Experimental detections")){
+      lines[0]=lines[0].replace(" · See numbered image","");
+    }
+    if(scores.textContent?.startsWith("Research only"))lines.push("Specialist experiment",scores.textContent);
+    if(result.textContent?.startsWith("AI-generated"))lines.push("Groq appearance check",result.textContent);
+    const blob=makeReport(sheet,{
+      title:labels[select.value]||"Image study",
+      model:source.hidden?"No active specialty classifier":source.querySelector("a")?.textContent||"Research model",
+      results:lines,notes:notes.value,count:marks.length,boxes:includeBoxes.checked&&!overlay.hidden,
+      date:new Date().toISOString().slice(0,16).replace("T"," ")+" UTC",
+      dimensions:image.naturalWidth+" × "+image.naturalHeight+" px"
+    });
+    const link=document.createElement("a");
+    const href=URL.createObjectURL(blob);
+    link.href=href;link.download="CareLink-Synthetic-Research.pdf";
+    link.click();window.setTimeout(()=>URL.revokeObjectURL(href),5000);
+    reviewStatus.textContent="PDF prepared · Check your downloads.";
+  }catch{reviewStatus.textContent="PDF export failed. Reopen the review and try again.";}
+};
+
 function reset(){
+  if(review.open)review.close();
+  cancelMark();marks.length=redos.length=0;
+  sheet.width=sheet.height=0;
+  notes.value="";
+  el("lab-open").hidden=true;
   resetView();
   controls.hidden=compare.hidden=overlay.hidden=saveReport.hidden=true;
   chooseText.textContent="Upload";
@@ -552,6 +696,7 @@ file.onchange=async()=>{
     if(current!==url)return;
     if(image.naturalWidth*image.naturalHeight>8000000){reset();details.textContent="Choose an image up to 8 megapixels.";return;}
     selected=input;
+    el("lab-open").hidden=false;
     controls.hidden=compare.hidden=false;paint();
     chooseText.textContent="Replace";
     skinOK.disabled=skinPanel.hidden;
