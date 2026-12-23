@@ -102,7 +102,7 @@ import WorkspaceLayout from "../../layouts/WorkspaceLayout.astro";
 </style>
 <script>
 import {ApiError,apiRequest,initializeProtectedSession} from "../../lib/auth";
-type Entry = {brain_enabled?:boolean;chest_enabled?:boolean;skin_enabled?:boolean;detector_enabled?:boolean;name:string; modality:string; task:string; available:boolean; research_model?:string; research_configured?:boolean};
+type Entry = {retina_enabled?:boolean;brain_enabled?:boolean;chest_enabled?:boolean;skin_enabled?:boolean;detector_enabled?:boolean;name:string; modality:string; task:string; available:boolean; research_model?:string; research_configured?:boolean};
 const desk=document.querySelector<HTMLElement>("#desk")!;
 const notice=document.querySelector<HTMLElement>("#notice")!;
 const retry=document.querySelector<HTMLButtonElement>("#retry")!;
@@ -257,7 +257,8 @@ skinOK.onchange=()=>{skinRun.disabled=!selected||!skinOK.checked||!!skinRequest;
 skinRun.onclick=async()=>{
   const chest=select.value==="chest_xray";
   const brain=select.value==="brain_mri_with_prompt";
-  if(skinPanel.hidden||(!brain&&!chest&&select.value!=="skin_photo")||!selected||!skinOK.checked||skinRequest)return;
+  const retina=select.value==="fundus_photo";
+  if(skinPanel.hidden||(!retina&&!brain&&!chest&&select.value!=="skin_photo")||!selected||!skinOK.checked||skinRequest)return;
   const controller=new AbortController();
   skinRequest=controller;
   const timer=window.setTimeout(()=>controller.abort(),30000);
@@ -267,19 +268,21 @@ skinRun.onclick=async()=>{
   const body=new FormData();
   body.append("image",selected,"synthetic");
   body.append("modality",select.value);
-  body.append("consent",brain?"synthetic-roboflow-brain":chest?"synthetic-roboflow-chest":"synthetic-roboflow-skin");
+  body.append("consent",retina?"synthetic-roboflow-retina":brain?"synthetic-roboflow-brain":chest?"synthetic-roboflow-chest":"synthetic-roboflow-skin");
   try{
     const data=await apiRequest<{omitted_count?:number,predictions:Record<string,{confidence:number}>}>(
-      brain?"/medical-models/brain-demo":chest?"/medical-models/chest-demo":"/medical-models/skin-demo",{method:"POST",body,signal:controller.signal});
+      retina?"/medical-models/retina-demo":brain?"/medical-models/brain-demo":chest?"/medical-models/chest-demo":"/medical-models/skin-demo",{method:"POST",body,signal:controller.signal});
     if(skinRequest!==controller)return;
     const rows=Object.entries(data.predictions).sort((a,b)=>b[1].confidence-a[1].confidence);
-    skinStatus.textContent=brain?"Experimental scores only. Missing labels are unknown. A no_tumor score cannot exclude a tumor.":chest?"Experimental scores only. NORMAL cannot rule out pneumonia. Missing scores are unknown.":data.omitted_count
+    skinStatus.textContent=retina?"Experimental scores. Missing labels are unknown. No_DR cannot rule out retinopathy.":brain?"Experimental scores only. Missing labels are unknown. A no_tumor score cannot exclude a tumor.":chest?"Experimental scores only. NORMAL cannot rule out pneumonia. Missing scores are unknown.":data.omitted_count
       ? "Showing approved labels only. Other model scores hidden ("+data.omitted_count+"). Doctor review required."
       : "Model scores · Doctor review required";
     for(const [label,{confidence}] of rows){
       const item=document.createElement("div");
       item.textContent=label+" · "+(confidence*100).toFixed(1)+"%";
       const bar=document.createElement("progress");
+      bar.style.display="block";
+      bar.style.width="100%";
       bar.max=1;
       bar.value=confidence;
       bar.setAttribute("aria-label",label);
@@ -294,6 +297,14 @@ skinRun.onclick=async()=>{
       422:"Check the image format, dimensions and consent.",
       429:"Request limit reached. Try later.",503:"Classifier is disabled or unavailable."
     };
+    if(retina && error instanceof ApiError && status===502){
+      const code=/^Retina response rejected: ([a-z_]+)$/.exec(error.message)?.[1];
+      skinStatus.textContent=code==="empty_predictions"
+        ?"No scores returned. This does not imply No_DR."
+        :code?"Retinal response rejected: "+code+". No scores shown."
+        :"Retinal classifier unavailable. Try again later.";
+      return;
+    }
     if(brain && error instanceof ApiError && status===502){
       const code=/^Brain response rejected: ([a-z_]+)$/.exec(error.message)?.[1];
       skinStatus.textContent=code==="empty_predictions"
@@ -397,7 +408,18 @@ async function load(){
       document.querySelector("#candidate")!.textContent=row.research_model || row.name+" · "+row.task;
       document.querySelector("#state")!.textContent=row.research_configured?"Configured · Research only":"Hugging Face model unavailable";
       const chest=row.modality==="chest_xray";
-      if(row.modality==="brain_mri_with_prompt"){
+      if(row.modality==="fundus_photo"){
+        skinPanel.hidden=!row.retina_enabled;
+        skinPanel.querySelector("small")!.textContent="OPHTHALMOLOGY · RESEARCH ONLY";
+        skinPanel.querySelector("h3")!.textContent="Diabetic retinopathy classifier";
+        skinPanel.querySelector("p")!.textContent="Synthetic retinal photos only. These experimental scores cannot determine disease severity or guide treatment.";
+        skinRun.textContent="Run retinal classifier";
+        const credit=skinPanel.querySelector("a")!;
+        credit.href="https://universe.roboflow.com/search?q=diabetic-retinopathy-gmqiq";
+        credit.textContent="Diabetic Retinopathy by Ananya · v2 · Roboflow Universe";
+        document.querySelector("#candidate")!.textContent="Roboflow · diabetic-retinopathy-gmqiq/2 · ViT classification";
+        document.querySelector("#state")!.textContent=row.retina_enabled?"Enabled for synthetic research":"Retinal classifier disabled or unavailable";
+      }else if(row.modality==="brain_mri_with_prompt"){
         skinPanel.hidden=!row.brain_enabled;
         skinPanel.querySelector("small")!.textContent="NEUROLOGY · RESEARCH ONLY";
         skinPanel.querySelector("h3")!.textContent="Brain MRI classifier";
@@ -424,6 +446,7 @@ async function load(){
       research.hidden=!row.research_configured;
       document.querySelector("#scope")!.textContent=row.modality==="skin_photo"
         ?"Use synthetic dermoscopic images only. Ordinary phone photos are outside this experiment."
+        :row.modality==="fundus_photo"?"Synthetic retinal photos only."
         :row.modality==="brain_mri_with_prompt"?"Synthetic MRI snapshots only."
         :chest?"Synthetic chest X-rays only. Scores cannot confirm or exclude pneumonia."
         :"Use synthetic bone X-rays only. The model cannot confirm or rule out fractures.";

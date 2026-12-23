@@ -23,6 +23,7 @@ from app.services import (
     chest_demo,
     fracture_demo,
     image_lab,
+    retina_demo,
     skin_demo,
     specialists,
 )
@@ -39,6 +40,7 @@ class Capability(BaseModel):
     modality: str
     task: str
     available: bool
+    retina_enabled: bool = False
     brain_enabled: bool = False
     chest_enabled: bool = False
     skin_enabled: bool = False
@@ -59,6 +61,9 @@ def capabilities(doctor: Doctor, session: Database, request: Request):
     try:
         return [
             Capability(
+                retina_enabled=retina_demo.enabled(
+                    request.app.state.settings, specialty(doctor), r["modality"]
+                ),
                 brain_enabled=brain_demo.enabled(
                     request.app.state.settings, specialty(doctor), r["modality"]
                 ),
@@ -225,6 +230,50 @@ def fracture_detection(
         )
     except image_lab.Busy as exc:
         raise HTTPException(429, "Free plan limit reached") from exc
+    except image_lab.Offline as exc:
+        raise HTTPException(502, "Vision provider unavailable") from exc
+
+
+@router.post("/retina-demo", response_model=retina_demo.Classification)
+def retina_classification(
+    request: Request,
+    response: Response,
+    doctor: Doctor,
+    session: Database,
+    image: UploadFile,
+    modality: Annotated[str, Form(max_length=80)],
+    consent: Annotated[Literal["synthetic-roboflow-retina"], Form()],
+):
+    response.headers["Cache-Control"] = "no-store"
+    settings = request.app.state.settings
+    field = specialty(doctor)
+    if field != "ophthalmology" or modality != "fundus_photo":
+        raise HTTPException(403, "Ophthalmology study required")
+    if not retina_demo.enabled(settings, field, modality):
+        raise HTTPException(503, "Research model unavailable")
+    try:
+        if modality not in image_lab.MODALITIES or not any(
+            row["modality"] == modality for row in routes(session, specialty(doctor))
+        ):
+            raise HTTPException(403, "Study unavailable for this specialty")
+    except SQLAlchemyError as exc:
+        raise HTTPException(503, "Study registry unavailable") from exc
+    actor = str(doctor.id)
+    session.close()
+    try:
+        encoded = image_lab.clean_image(
+            image.file.read(2000001), image.content_type or ""
+        )
+    except ValueError as exc:
+        raise HTTPException(422, "Invalid or oversized image") from exc
+    if not image_lab.reserve(actor):
+        raise HTTPException(429, "Try again later")
+    try:
+        return retina_demo.classify(encoded, settings.roboflow_api_key.get_secret_value())
+    except image_lab.Busy as exc:
+        raise HTTPException(429, "Free plan limit reached") from exc
+    except retina_demo.InvalidResponse as exc:
+        raise HTTPException(502, f"Retina response rejected: {exc}") from None
     except image_lab.Offline as exc:
         raise HTTPException(502, "Vision provider unavailable") from exc
 
