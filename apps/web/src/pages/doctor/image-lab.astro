@@ -3,25 +3,32 @@ import WorkspaceLayout from "../../layouts/WorkspaceLayout.astro";
 ---
 <WorkspaceLayout title="Image Lab" role="doctor">
 <section class="lab">
-  <a href="/doctor/ai-chat">← Patient history AI</a>
+  <div class="labhead"><a href="/doctor/ai-chat">← Patient history AI</a><span>Research only</span></div>
   <p role="status" id="notice">Checking your specialty…</p>
   <button id="retry" hidden>Try again</button>
   <div id="desk" hidden>
     <div class="grid">
       <div class="viewer">
-        <div id="stage">
-          <div id="empty"><span aria-hidden="true">⊹</span>Choose a synthetic image<br/><small>PNG or JPEG · Up to 2 MB</small></div>
-          <img id="preview" hidden alt="Selected synthetic image" />
+        <div class="row"><select aria-label="Study type" id="modality"></select>
+        <div class="actions"><button id="choose"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6"/></svg><span>Upload</span></button><button type="button" id="clear" hidden aria-label="Remove image" title="Remove image"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M9 6V3h6v3m-9 0 1 15h10l1-15M10 10v7m4-7v7"/></svg></button></div>
+        <input type="file" id="file" accept="image/png,image/jpeg" hidden /></div>
+        <div id="screen">
+          <div id="stage">
+            <button id="empty"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18v16H3zM3 16l6-6 5 5 3-3 4 4M15 8h1"/></svg>Drop a synthetic image here<small>or browse · PNG / JPEG · 2 MB max</small></button>
+            <img id="preview" draggable="false" hidden alt="Selected synthetic image" />
+            <canvas hidden id="rf-preview" aria-label="Synthetic image with numbered detection boxes"></canvas>
+          </div>
+          <div class="controls" hidden>
+            <div id="adjust" hidden><label>Brightness<input id="light" type="range" min="40" max="180" value="100"/></label><label>Contrast<input id="contrast" type="range" min="40" max="180" value="100"/></label><small>Preview only</small></div>
+            <div class="toolbar"><button type="button" id="minus" aria-label="Zoom out" title="Zoom out"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></svg></button><output id="scale">100%</output><button type="button" id="plus" aria-label="Zoom in" title="Zoom in"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5v14"/></svg></button><i></i><button type="button" id="rotate" aria-label="Rotate 90 degrees" title="Rotate 90 degrees"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10a8 8 0 1 0-1 7M20 4v6h-6"/></svg></button><button type="button" id="tune" aria-label="Brightness and contrast" title="Brightness and contrast"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h5m4 0h9M3 17h10m4 0h4M8 4h4v6H8zM13 14h4v6h-4z"/></svg></button><button type="button" id="restore" aria-label="Reset view" title="Reset view"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/></svg></button><i></i><button type="button" id="expand" aria-label="Toggle full screen" title="Toggle full screen"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></svg></button></div>
+          </div>
         </div>
-        <div class="actions">
-          <button id="choose">Choose image</button>
-          <input type="file" id="file" accept="image/png,image/jpeg" hidden />
-          <button id="clear" hidden>Remove</button>
-        </div>
-        <canvas hidden id="rf-preview" aria-label="Synthetic image with numbered detection boxes"></canvas>
-        <p id="details" role="status"></p>
+        <div class="row meta"><p id="details" role="status"></p><button id="overlay" hidden>Hide boxes</button><button id="compare" hidden>Compare</button></div>
       </div>
       <aside>
+        <div class="tabs"><button data-page="pred" aria-pressed="true">AI results</button><button data-page="look">Appearance</button><button data-page="info">Model details</button></div>
+        <div class="page" id="pred">
+        <p id="disabled-model" hidden>Specialty analysis is unavailable. Check Model details for availability.</p>
         <section hidden id="skin-panel">
           <small>DERMATOLOGY · RESEARCH ONLY</small>
           <h3>Skin image classifier</h3>
@@ -43,10 +50,15 @@ import WorkspaceLayout from "../../layouts/WorkspaceLayout.astro";
           <a href="https://universe.roboflow.com/yakin/bone-fracture-tn84w" target="_blank" rel="noopener noreferrer">Bone Fracture by yakin · v1 · CC BY 4.0</a>
           <hr/>
         </section>
-        <small>SPECIALTY WORKSPACE</small>
-        <label for="modality">Study type</label>
-        <select id="modality"></select>
-        <hr/>
+        <button id="save-report" hidden>Download research summary ↓</button>
+        </div>
+        <div class="page" hidden id="look"><small>GROQ · APPEARANCE ONLY</small><h3>Image appearance</h3><p>Check color, brightness, sharpness and framing using the original image.</p>
+        <strong>Appearance check · Qwen 3.8</strong>
+        <label><input type="checkbox" id="consent" disabled /> This image is synthetic, contains no personal data or identifying text, and may be sent to Groq.</label>
+        <button id="analyze" disabled>Analyze image</button>
+        <p id="result" role="status"></p>
+        </div>
+        <div class="page" hidden id="info">
         <small>RESEARCH MODEL</small>
         <p id="candidate"></p>
         <p id="state"></p>
@@ -60,45 +72,84 @@ import WorkspaceLayout from "../../layouts/WorkspaceLayout.astro";
           <p role="status" id="scores"></p>
           <hr/>
         </section>
-        <strong>Appearance check · Qwen 3.8</strong>
-        <label><input type="checkbox" id="consent" disabled /> This image is synthetic, contains no personal data or identifying text, and may be sent to Groq.</label>
-        <button id="analyze" disabled>Analyze image</button>
-        <p id="result" role="status"></p>
+        </div>
       </aside>
     </div>
   </div>
 </section>
 </WorkspaceLayout>
 <style>
-.lab{max-width:1100px;margin:1rem auto;color:#dbeafb}
-.lab a,.lab small{color:#61e4ce}
-.grid{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(250px,1fr);gap:18px}
-.viewer,aside{padding:clamp(14px,2vw,28px);background:#111b29;border:1px solid #293c50;border-radius:22px;min-width:0}
-#stage{height:clamp(240px,45vh,520px);display:grid;place-items:center;text-align:center;background:radial-gradient(ellipse,#103339,#070d16 75%);border:1px dashed #376265;border-radius:16px;overflow:hidden;grid-template-rows:100%}
-#stage span{display:block;font-size:4rem;color:#5cf4d7}
-#stage img{width:100%;height:100%;object-fit:contain}
-.actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:18px}
-.lab [hidden]{display:none!important}
-.lab button,.lab select{background:#5ae6d5;color:#092027;border:0;padding:12px 16px;border-radius:12px;font:inherit;cursor:pointer}
-.lab select,#clear{background:#203146;color:white;max-width:100%}
-.lab label{display:block;margin:20px 0 8px}
-.lab p{color:#b6c8dc;line-height:1.6;overflow-wrap:anywhere}
-#candidate{font-size:1.25rem;color:white}
-#state{color:#ffd591}
-.lab hr{border:0;border-top:1px solid #304253;margin:24px 0}
-@media(max-width:740px){.grid{grid-template-columns:minmax(0,1fr)}}
-#analyze:disabled{opacity:.55;cursor:not-allowed}
-#result{white-space:pre-line}
-#scores{white-space:pre-line;overflow-wrap:anywhere}
-#study-run:disabled{opacity:.55;cursor:not-allowed}
-#allow-study,#consent{width:auto;accent-color:#59e4cf}
-#rf-preview{width:100%;height:auto;display:block;margin-top:12px}
-#rf-ok{width:auto;accent-color:#62f5d5}
-#rf-submit:disabled{opacity:.5;cursor:not-allowed}
-#rf-result{white-space:pre-line}
-#skin-bars progress{display:block;width:100%;accent-color:#53decd;height:10px;margin:5px 0 15px}
-#skin-ok{width:auto;accent-color:#53decd}
-#skin-run:disabled{opacity:.55;cursor:not-allowed}
+.lab{--mint:#59e2cc;--line:#263445;--quiet:#a5b5c8;max-width:1380px;margin:0 auto 3rem;color:#edf4fc;font:14px/1.55 Inter,system-ui,sans-serif}
+.lab *{box-sizing:border-box;min-width:0}
+.lab [hidden],.lab p:empty,.lab hr{display:none!important}
+.lab a{color:var(--mint);text-decoration:none;font-size:13px}
+.lab a:hover{text-decoration:underline}
+.labhead,.row,.actions,.toolbar,.tabs,.meta{display:flex;align-items:center;gap:9px}
+.labhead,.row{justify-content:space-between}
+.labhead span,.lab small{font:600 11px/1.5 system-ui;letter-spacing:1.2px;text-transform:uppercase;color:var(--mint)}
+.labhead span{background:#10312f;padding:5px 12px;border-radius:30px;border:1px solid #23504b}
+.lab p{color:var(--quiet);margin:10px 0 16px;overflow-wrap:anywhere}
+.grid{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(360px,1fr);gap:20px;align-items:start}
+.viewer,.lab aside{background:#101a28;border:1px solid var(--line);border-radius:20px;overflow:hidden;box-shadow:0 12px 30px #0002}
+.row{padding:14px 18px}
+.lab button,.lab select{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:10px 14px;font-family:inherit;font-size:13px;font-weight:600;line-height:1.35;color:#dce9f6;background:#1b293b;border:1px solid #304156;border-radius:10px;cursor:pointer;transition:background .18s,color .18s}
+.lab button:hover:not(:disabled){background:#294057;color:white}
+.lab :focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+.lab button:disabled{opacity:.55;cursor:not-allowed}
+.lab select{background:#101a28;font-size:15px;border:none;padding-left:0;max-width:60%}
+#choose,.page button:not(#save-report){background:var(--mint);color:#06221f;border-color:transparent}
+#choose:hover,.page button:not(#save-report):hover{background:#90f3df;color:#06221f}
+#clear:hover{color:#ff9d9d}
+#screen{position:relative;height:clamp(420px,60vh,790px);background:#020508;isolation:isolate}
+#screen:fullscreen,#screen.wide{width:100%;height:100dvh}
+#screen.wide{position:fixed;inset:0;z-index:9999}
+#stage{position:absolute;inset:0 0 68px;overflow:hidden;display:grid;place-items:center}
+#stage.loaded{touch-action:none;cursor:grab}
+#stage.loaded:active{cursor:grabbing}
+#stage.over{outline:3px solid var(--mint);outline-offset:-5px}
+#stage :global(img),#stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none;background:#020508}
+#stage :global(img:not([id])){width:50%;z-index:2;border-right:1px solid #39475a}
+.split:before,.split:after{position:absolute;top:10px;left:10px;background:#101a28dd;padding:4px 8px;border-radius:6px;content:"Original";z-index:3;font-size:12px}
+.split:after{left:calc(50% + 10px);content:"Preview"}
+#empty{position:absolute;inset:22px;background:radial-gradient(ellipse,#102329,#090f19);border:1px dashed #3c5964;flex-direction:column;font-size:18px}
+#empty svg{width:44px;height:44px;color:var(--mint);margin-bottom:12px}
+#empty small{color:var(--quiet);letter-spacing:0;text-transform:none;font-size:13px}
+.controls{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);width:max-content;max-width:98%;z-index:4}
+.toolbar,#adjust{background:#142131f5;border:1px solid #364558;padding:5px;border-radius:14px;gap:3px;box-shadow:0 6px 22px #0005}
+.toolbar button{border:none;background:transparent;padding:10px}
+.toolbar i{width:1px;height:19px;background:#354357;margin:0 4px}
+#scale{width:50px;text-align:center;font-variant-numeric:tabular-nums}
+#adjust{margin:0 0 8px;padding:14px}
+#adjust label{display:flex;justify-content:space-between;margin-bottom:8px}
+.lab input{accent-color:var(--mint)}
+.meta{min-height:56px;flex-wrap:wrap}
+.meta p{margin:0 auto 0 0;font-size:12px}
+.meta button{padding:6px 10px}
+.tabs{padding:6px 12px 0;gap:0;border-bottom:1px solid var(--line)}
+.tabs button{flex:1;padding:15px 0;background:transparent;border:0;border-bottom:2px solid transparent;color:var(--quiet);border-radius:0}
+.tabs button[aria-pressed=true]{color:var(--mint);border-color:var(--mint)}
+.page{padding:24px}
+.page h3{font-size:22px;line-height:1.22;letter-spacing:-.6px;margin:9px 0}
+.page label{display:flex;gap:9px;align-items:flex-start;color:#c7d5e5;font-size:13px;margin:18px 0 12px}
+.page input{flex:none;width:17px;height:17px;margin:2px 0}
+.page button{width:100%;min-height:44px;font-size:14px}
+.page p[role=status]{white-space:pre-line;font-size:13px}
+.page a{display:block;margin-top:18px;padding-top:14px;border-top:1px solid var(--line);overflow-wrap:anywhere}
+#save-report{margin-top:16px}
+#skin-bars :global(div){display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px;margin-top:14px;font-variant-numeric:tabular-nums;text-transform:capitalize}
+#skin-bars :global(div:first-child){background:linear-gradient(110deg,#103134,#122733);border:1px solid #255053;padding:16px;border-radius:13px;font-size:17px}
+#skin-bars :global(strong){color:var(--mint)}
+#skin-bars :global(div:first-child strong){font-size:24px}
+#skin-bars :global(progress){appearance:none;grid-column:1/-1;border:none;border-radius:5px;overflow:hidden;height:7px;background:#304052;accent-color:var(--mint)}
+#skin-bars :global(progress::-webkit-progress-bar){background:#304052}
+#skin-bars :global(progress::-webkit-progress-value){background:linear-gradient(90deg,#229f9e,var(--mint));border-radius:5px}
+@media(max-width:900px){.grid{grid-template-columns:1fr}#screen{height:clamp(350px,52vh,560px)}}
+@media(max-width:520px){.page{padding:17px}.row{padding:10px}.lab select{font-size:13px;max-width:49%}.actions{gap:5px}.actions button{padding:9px}.toolbar button{padding:7px}.toolbar i{margin:0}.tabs button{font-size:12px}.labhead span{font-size:9px}#scale{width:40px}.toolbar{gap:1px}}
+.page p.busy{display:flex;align-items:center;gap:10px;color:var(--mint)}
+.page p.busy:before{content:"";width:14px;height:14px;border:2px solid #357170;border-top-color:var(--mint);border-radius:50%;animation:labspin .9s linear infinite}
+@keyframes labspin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.page p.busy:before{animation:none}}
+
 </style>
 <script>
 import {ApiError,apiRequest,initializeProtectedSession} from "../../lib/auth";
@@ -204,6 +255,7 @@ submit.onclick=async()=>{
   const timer=window.setTimeout(()=>controller.abort(),30000);
   allow.disabled=submit.disabled=true;
   canvas.hidden=true;
+  overlay.hidden=true;
   report.textContent="Checking synthetic X-ray…";
   const body=new FormData();
   body.append("image",selected,"synthetic");
@@ -238,6 +290,8 @@ submit.onclick=async()=>{
       return (i+1)+". "+box.label+" · "+(100*box.confidence).toFixed(1)+"%";
     });
     canvas.hidden=false;
+    overlay.hidden=false;
+    overlay.textContent="Hide boxes";
     report.textContent=["Experimental detections · See numbered image",...lines].join("\n");
   }catch(error){
     if(detection===controller)report.textContent=error instanceof ApiError&&error.status===429
@@ -279,7 +333,11 @@ skinRun.onclick=async()=>{
       : "Model scores · Doctor review required";
     for(const [label,{confidence}] of rows){
       const item=document.createElement("div");
-      item.textContent=label+" · "+(confidence*100).toFixed(1)+"%";
+      const name=document.createElement("span");
+      name.textContent=label.replaceAll("_"," ");
+      const number=document.createElement("strong");
+      number.textContent=(confidence*100).toFixed(1)+"%";
+      item.append(name,number);
       const bar=document.createElement("progress");
       bar.style.display="block";
       bar.style.width="100%";
@@ -330,7 +388,118 @@ skinRun.onclick=async()=>{
     if(skinRequest===controller){skinRequest=null;skinOK.checked=false;skinOK.disabled=false;}
   }
 };
+const el=(id:string)=>document.getElementById(id)!;
+const stage=el("stage"),screenBox=el("screen"),controls=screenBox.querySelector<HTMLElement>(".controls")!;
+const chooseText=el("choose").querySelector("span")!;
+const compare=el("compare"),overlay=el("overlay"),saveReport=el("save-report");
+const light=el("light") as HTMLInputElement,contrast=el("contrast") as HTMLInputElement;
+const original=image.cloneNode(false) as HTMLImageElement;
+original.removeAttribute("id");
+original.alt="Original preview";
+original.hidden=true;
+stage.prepend(original);
+const pages=["pred","look","info"];
+function switchPage(id:string){
+  for(const page of pages)el(page).hidden=page!==id;
+  for(const b of document.querySelectorAll<HTMLButtonElement>(".lab [data-page]")){
+    b.setAttribute("aria-pressed",String(id===b.dataset.page));
+  }
+}
+document.querySelectorAll<HTMLButtonElement>(".lab [data-page]").forEach(b=>b.onclick=()=>switchPage(b.dataset.page!));
+let factor=1,angle=0,dx=0,dy=0;
+function paint(){
+  const split=!original.hidden;
+  const w=stage.clientWidth/(split?2:1),h=stage.clientHeight;
+  const aspect=image.naturalWidth/(image.naturalHeight||1)||1;
+  const fit=angle%180?Math.min(h,w*aspect)/Math.min(w,h*aspect):1;
+  dx=Math.max(-w*.46*factor,Math.min(w*.46*factor,dx));
+  dy=Math.max(-h*.46*factor,Math.min(h*.46*factor,dy));
+  for(const target of [image,canvas]){
+    target.style.width=split?"50%":"100%";
+    target.style.left=split?"50%":"0";
+    target.style.transform="translate("+dx+"px,"+dy+"px) rotate("+angle+"deg) scale("+factor*(fit||1)+")";
+    target.style.filter="brightness("+light.value+"%) contrast("+contrast.value+"%)";
+    target.style.clipPath=split?"inset(0)":"none";
+  }
+  el("scale").textContent=Math.round(factor*100)+"%";
+  stage.classList.toggle("loaded",!!selected);
+}
+new ResizeObserver(paint).observe(stage);
+function resetView(){
+  factor=1;angle=dx=dy=0;
+  light.value=contrast.value="100";
+  el("adjust").hidden=true;
+  original.hidden=true;
+  original.removeAttribute("src");
+  compare.textContent="Compare";
+  stage.classList.remove("split");
+  paint();
+}
+el("restore").onclick=resetView;
+el("tune").onclick=()=>{el("adjust").hidden=!el("adjust").hidden;};
+light.oninput=contrast.oninput=paint;
+el("rotate").onclick=()=>{angle=(angle+90)%360;dx=dy=0;paint();};
+function zoom(by:number){factor=Math.max(.5,Math.min(5,factor+by));paint();}
+el("minus").onclick=()=>zoom(-.25);
+el("plus").onclick=()=>zoom(.25);
+stage.onwheel=e=>{if(selected&&!e.ctrlKey){e.preventDefault();zoom(e.deltaY>0?-.25:.25);}};
+let drag:{x:number;y:number}|null=null;
+stage.onpointerdown=e=>{
+  if(!selected||!e.isPrimary)return;
+  stage.setPointerCapture(e.pointerId);drag={x:e.clientX-dx,y:e.clientY-dy};
+};
+stage.onpointermove=e=>{
+  if(!drag||!stage.hasPointerCapture(e.pointerId))return;
+  dx=e.clientX-drag.x;dy=e.clientY-drag.y;paint();
+};
+stage.onlostpointercapture=()=>{drag=null;};
+stage.ondblclick=()=>{if(selected)resetView();};
+el("expand").onclick=async()=>{
+  if(document.fullscreenElement){await document.exitFullscreen();return;}
+  if(screenBox.classList.contains("wide")){screenBox.classList.remove("wide");return;}
+  try{await screenBox.requestFullscreen();}catch{screenBox.classList.add("wide");}
+};
+document.addEventListener("keydown",e=>{if(e.key==="Escape")screenBox.classList.remove("wide");});
+compare.onclick=()=>{
+  original.hidden=!original.hidden;
+  original.src=url;
+  stage.classList.toggle("split",!original.hidden);
+  compare.textContent=original.hidden?"Compare":"Single view";
+  paint();
+};
+overlay.onclick=()=>{canvas.hidden=!canvas.hidden;overlay.textContent=canvas.hidden?"Show boxes":"Hide boxes";};
+empty.onclick=()=>file.click();
+stage.ondragover=e=>{e.preventDefault();stage.classList.add("over");};
+stage.ondragleave=()=>stage.classList.remove("over");
+stage.ondrop=e=>{
+  e.preventDefault();stage.classList.remove("over");
+  if(e.dataTransfer?.files.length===1){file.files=e.dataTransfer.files;file.dispatchEvent(new Event("change"));}
+  else details.textContent="Drop one image at a time.";
+};
+function summary(){
+  const items=Array.from(bars.children,b=>Array.from(b.children,c=>c.textContent).join(" ").trim());
+  if(!panel.hidden&&report.textContent?.startsWith("Experimental"))items.push(report.textContent);
+  return items;
+}
+const observer=new MutationObserver(()=>{saveReport.hidden=!summary().length;});
+for(const area of [bars,report])observer.observe(area,{childList:true,subtree:true});
+saveReport.onclick=()=>{
+  const lines=summary();
+  if(!lines.length||!selected)return;
+  const content=["CareLink · Synthetic research only","No diagnosis or clinical use.",labels[select.value],
+    (panel.hidden?skinPanel:panel).querySelector("a")?.textContent,...lines,"Missing scores are unknown."].join("\n");
+  const href=URL.createObjectURL(new Blob([content],{type:"text/plain"}));
+  const a=document.createElement("a");a.href=href;a.download="CareLink-Research.txt";a.click();
+  window.setTimeout(()=>URL.revokeObjectURL(href),5000);
+};
+for(const area of [skinStatus,report,result,scores]){
+  new MutationObserver(()=>area.classList.toggle("busy",/^(Waiting for|Checking .*…)/.test(area.textContent||""))).observe(area,{childList:true});
+}
+
 function reset(){
+  resetView();
+  controls.hidden=compare.hidden=overlay.hidden=saveReport.hidden=true;
+  chooseText.textContent="Upload";
   skinRequest?.abort();
   skinRequest=null;
   bars.replaceChildren();
@@ -340,6 +509,7 @@ function reset(){
   detection?.abort();
   detection=null;
   canvas.hidden=true;
+  overlay.hidden=true;
   canvas.width=0;
   report.textContent="";
   allow.checked=false;
@@ -380,7 +550,10 @@ file.onchange=async()=>{
   try{
     await image.decode();
     if(current!==url)return;
+    if(image.naturalWidth*image.naturalHeight>8000000){reset();details.textContent="Choose an image up to 8 megapixels.";return;}
     selected=input;
+    controls.hidden=compare.hidden=false;paint();
+    chooseText.textContent="Replace";
     skinOK.disabled=skinPanel.hidden;
     allow.disabled=panel.hidden;
     permit.disabled=research.hidden;
@@ -444,6 +617,8 @@ async function load(){
       }
       panel.hidden=row.modality!=="bone_xray"||!row.detector_enabled;
       research.hidden=!row.research_configured;
+      el("disabled-model").hidden=!(skinPanel.hidden&&panel.hidden);
+      switchPage("pred");
       document.querySelector("#scope")!.textContent=row.modality==="skin_photo"
         ?"Use synthetic dermoscopic images only. Ordinary phone photos are outside this experiment."
         :row.modality==="fundus_photo"?"Synthetic retinal photos only."
@@ -455,6 +630,7 @@ async function load(){
     update();
     notice.textContent="Synthetic images only · Matched to your doctor profile";
     desk.hidden=false;
+    notice.textContent="Synthetic images only · Adjustments stay in the viewer";
   }catch{
     notice.textContent="Unable to load studies. Check your session and doctor verification.";
     retry.hidden=false;
